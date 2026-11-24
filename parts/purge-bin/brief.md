@@ -3,6 +3,9 @@
 Ticket: 3dprint #1091
 Status: agreed 2026-11-24
 
+Changed 2026-11-24 after hook test strip 1 (Atomi): `slot_spacing` 65 -> 64.
+With 65 each hook entered its slot, but not both at once.
+
 ## Function
 
 Hangs on the two slots below the waste chute on the back of the H3C and
@@ -63,7 +66,7 @@ Measured by Atomi on 2026-11-24 unless marked otherwise.
 
 | Name | Value | Allowed range | Meaning |
 |---|---|---|---|
-| slot_spacing | 65 | 55 to 80 | centre to centre of the two hanger slots |
+| slot_spacing | 64 | 55 to 80 | centre to centre of the two hooks; caliper reading of the slots was 65, test strip 1 showed 64 fits |
 | slot_width | 6.52 | 5 to 10 | measured slot opening width |
 | slot_to_chute | 10 | 6 to 20 | slot bottom edge up to the chute's lower edge |
 | sheet | 1 | 0.5 to 3 | sheet thickness at the slot |
@@ -111,7 +114,7 @@ Derived:
 | Both hooks go into the slots by hand and drop, bin hangs level | yes | - |
 | Bin stays on when pushed sideways with a finger | yes | - |
 | Bin lifts off with one hand | yes | - |
-| Hook spacing, centre to centre | 65 | +/- 0.3 |
+| Hook spacing, centre to centre | 64 | +/- 0.3 |
 | Hook width | 5.92 | +/- 0.15 |
 | Bin bottom above the top of the grille | 11 | +/- 3 |
 | Curls of ten purges land in the bin | 10 of 10 | - |
