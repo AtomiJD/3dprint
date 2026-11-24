@@ -12,3 +12,6 @@ tmp/
 /.claude/sessions.jsonl
 /.claude/settings.local.json
 /.claude/worktrees/
+
+# SolidCraft lock files of open designs
+.~*.lock
