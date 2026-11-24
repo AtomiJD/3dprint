@@ -5,6 +5,8 @@ Status: agreed 2026-11-24
 
 Changed 2026-11-24 after hook test strip 1 (Atomi): `slot_spacing` 65 -> 64.
 With 65 each hook entered its slot, but not both at once.
+Changed 2026-11-24 (agreed by Atomi): range of `hook_tongue` corrected from
+2 to 4 to 2 to 3.2; the value 2.5 is unchanged.
 
 ## Function
 
@@ -73,7 +75,7 @@ Measured by Atomi on 2026-11-24 unless marked otherwise.
 | clearance_hook | 0.3 | 0.2 to 0.6 | gap per side in the slot, and between sheet and hook tip |
 | hook_reach | 2.8 | sheet + clearance_hook + 1.2 to 3 | how far the hook stands off the rear wall |
 | hook_tip | 3.5 | 2 to 4 | how far the tip drops behind the lower slot edge |
-| hook_tongue | 2.5 | 2 to 4 | tongue thickness at its outer end |
+| hook_tongue | 2.5 | 2 to slot_to_chute - rim_below_chute - hook_reach (3.2) | tongue thickness at its outer end; above the limit the tongue root would pass the rim |
 | rim_below_chute | 4 | hook_tip + 0.5 to 8 | rim below the chute's lower edge |
 | bin_width | 90 | slot_spacing + 15 to 160 | outside width, along the back panel |
 | bin_depth | 70 | 40 to 120 | outside depth, away from the printer |
