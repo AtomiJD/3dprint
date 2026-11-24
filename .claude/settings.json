@@ -1,0 +1,64 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__solidcraft-live__version",
+      "mcp__solidcraft-live__list_commands",
+      "mcp__solidcraft-live__describe_command",
+      "mcp__solidcraft-live__inspect_design",
+      "mcp__solidcraft-live__measure",
+      "mcp__solidcraft-live__body_topology",
+      "mcp__solidcraft-live__check_parameters",
+      "mcp__solidcraft-live__screenshot",
+      "mcp__solidcraft-live__running",
+      "mcp__solidcraft-live__skill_reference",
+      "mcp__solidcraft__version",
+      "mcp__solidcraft__list_commands",
+      "mcp__solidcraft__describe_command",
+      "mcp__solidcraft__inspect_design",
+      "mcp__solidcraft__measure",
+      "mcp__solidcraft__body_topology",
+      "mcp__solidcraft__check_parameters",
+      "mcp__solidcraft__screenshot",
+      "mcp__solidcraft__skill_reference"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/.claude/session_rules.md\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/tools/hooks/check_solidcraft.ps1\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/.claude/last_session.md\" 2>/dev/null; date '+%Y-%m-%dT%H:%M:%S' > \"$CLAUDE_PROJECT_DIR/.claude/session_started\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "JDTRAKR_URL=https://trakr.jdbasic.tech \"D:/usr/dev/cc/build/jdBasic.exe\" \"D:/usr/dev/cc/tools/hooks/session_end.jdb\" 3dprint >/dev/null 2>&1 || true",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

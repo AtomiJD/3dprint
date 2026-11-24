@@ -1,0 +1,154 @@
+' Slices a model for the Bambu Lab H3C with Bambu Studio's command line and
+' prints a result matrix (time, filament, supports, warnings).
+'
+' Usage: jdBasic slice.jdb <model.3mf|model.step> <out_dir> [key=value ...]
+'   process=   process preset   (default "0.20mm Standard @BBL H3C")
+'   filament=  filament preset  (default "Bambu PLA Basic @BBL H3C")
+'   nozzle=    nozzle diameter  (default 0.4)
+'   bed=       plate type       (default "Textured PEI Plate")
+'   orient=    1 lets the slicer pick the orientation (default 0: keep the model's)
+'
+' Bambu Studio's command line reads a preset file as it is: it follows neither
+' "inherits" nor "include". Each preset is therefore resolved into one
+' self-contained file under <out_dir>/profiles first, and the run stops when a
+' resolved preset lacks what only its ancestors provide.
+'
+' Exit codes: 0 sliced, 2 bad input, 3 preset guard failed, 4 slicer failed.
+
+DIM studio_exe$ = "D:\Program Files\Bambu Studio\bambu-studio.exe"
+DIM preset_root$ = GETENV$("APPDATA") + "\BambuStudio\system\BBL"
+DIM printer_model$ = "Bambu Lab H3C"
+DIM min_start_gcode_chars = 500
+
+FUNC Fail(code, message$)
+    PRINT "[slice] " + message$
+    END code
+ENDFUNC
+
+FUNC ReadPreset(folder$, preset$)
+    DIM file_name$ = folder$ + "\" + preset$ + ".json"
+    IF NOT FILE.EXISTS(file_name$) THEN Fail(2, "preset not found: " + file_name$)
+    RETURN JSON.PARSE(TXTREADER$(file_name$))
+ENDFUNC
+
+' Root ancestor first, the preset itself last; at each level the included
+' templates apply before the level's own keys.
+FUNC FlattenPreset(folder$, preset$)
+    DIM lineage = []
+    DIM current$ = preset$
+    DO WHILE LEN(current$) > 0
+        lineage = APPEND(lineage, current$)
+        DIM node = ReadPreset(folder$, current$)
+        current$ = ""
+        IF TYPEOF(node{"inherits"}) = "STRING" THEN current$ = node{"inherits"}
+    LOOP
+
+    DIM flat = {}
+    FOR EACH level$ IN REVERSE(lineage)
+        DIM own = ReadPreset(folder$, level$)
+        IF TYPEOF(own{"include"}) = "ARRAY" THEN
+            FOR EACH part$ IN own{"include"}
+                MAP.MERGE(flat, ReadPreset(folder$, part$))
+            NEXT part$
+        ENDIF
+        MAP.MERGE(flat, own)
+    NEXT level$
+
+    IF MAP.EXISTS(flat, "inherits") THEN MAP.DELETE(flat, "inherits")
+    IF MAP.EXISTS(flat, "include") THEN MAP.DELETE(flat, "include")
+    flat{"name"} = preset$
+    flat{"from"} = "system"
+    RETURN flat
+ENDFUNC
+
+FUNC FirstValue$(preset, key$)
+    DIM v = preset{key$}
+    IF TYPEOF(v) = "ARRAY" THEN
+        IF LEN(v) = 0 THEN RETURN ""
+        RETURN "" + v[0]
+    ENDIF
+    IF TYPEOF(v) = "NONE" THEN RETURN ""
+    RETURN "" + v
+ENDFUNC
+
+FUNC Duration$(seconds)
+    DIM whole = INT(seconds)
+    DIM hours = INT(whole / 3600)
+    DIM minutes = INT((whole - hours * 3600) / 60)
+    IF hours > 0 THEN RETURN STR$(hours) + "h " + STR$(minutes) + "m"
+    RETURN STR$(minutes) + "m " + STR$(whole - minutes * 60) + "s"
+ENDFUNC
+
+DIM argv = OS.ARGS()
+IF LEN(argv) < 3 THEN Fail(2, "usage: slice.jdb <model.3mf|model.step> <out_dir> [process=..] [filament=..] [nozzle=..] [bed=..] [orient=0|1]")
+
+DIM model$ = PATH.ABS$(argv[1])
+DIM out_dir$ = PATH.ABS$(argv[2])
+DIM opts = { "process": "0.20mm Standard @BBL H3C", "filament": "Bambu PLA Basic @BBL H3C", "nozzle": "0.4", "bed": "Textured PEI Plate", "orient": "0" }
+FOR i = 3 TO LEN(argv) - 1
+    DIM cut = INSTR(argv[i], "=")
+    IF cut < 1 THEN Fail(2, "not a key=value option: " + argv[i])
+    DIM opt_key$ = LEFT$(argv[i], cut)
+    IF NOT MAP.EXISTS(opts, opt_key$) THEN Fail(2, "unknown option: " + opt_key$)
+    opts{opt_key$} = MID$(argv[i], cut + 1)
+NEXT i
+
+IF NOT FILE.EXISTS(model$) THEN Fail(2, "model not found: " + model$)
+IF NOT FILE.EXISTS(studio_exe$) THEN Fail(2, "Bambu Studio not found: " + studio_exe$)
+
+DIM machine_preset$ = printer_model$ + " " + opts{"nozzle"} + " nozzle"
+DIM machine = FlattenPreset(preset_root$ + "\machine", machine_preset$)
+DIM process = FlattenPreset(preset_root$ + "\process", opts{"process"})
+DIM filament = FlattenPreset(preset_root$ + "\filament", opts{"filament"})
+
+IF FirstValue$(machine, "printer_model") <> printer_model$ THEN Fail(3, "machine preset is not a " + printer_model$ + ": " + machine_preset$)
+IF LEN(FirstValue$(machine, "machine_start_gcode")) < min_start_gcode_chars THEN Fail(3, "resolved machine preset has no real start G-code - refusing to slice")
+IF LEN(FirstValue$(machine, "machine_end_gcode")) = 0 THEN Fail(3, "resolved machine preset has no end G-code - refusing to slice")
+IF VAL(FirstValue$(filament, "filament_density")) <= 0 THEN Fail(3, "resolved filament preset has no density - inheritance did not resolve")
+IF VAL(FirstValue$(filament, "nozzle_temperature")) <= 0 THEN Fail(3, "resolved filament preset has no nozzle temperature")
+IF VAL(FirstValue$(process, "layer_height")) <= 0 THEN Fail(3, "resolved process preset has no layer height")
+
+DIM profile_dir$ = out_dir$ + "\profiles"
+MKDIR out_dir$
+MKDIR profile_dir$
+DIM machine_file$ = profile_dir$ + "\machine.json"
+DIM process_file$ = profile_dir$ + "\process.json"
+DIM filament_file$ = profile_dir$ + "\filament.json"
+TXTWRITER machine_file$, JSON.STRINGIFY$(machine)
+TXTWRITER process_file$, JSON.STRINGIFY$(process)
+TXTWRITER filament_file$, JSON.STRINGIFY$(filament)
+
+DIM result_file$ = out_dir$ + "\result.json"
+IF FILE.EXISTS(result_file$) THEN KILL result_file$
+
+DIM sliced_name$ = PATH.BASENAME$(model$)
+sliced_name$ = LEFT$(sliced_name$, LEN(sliced_name$) - LEN(PATH.EXT$(sliced_name$))) + ".sliced.3mf"
+
+DIM run = OS.EXEC(studio_exe$, ["--load-settings", machine_file$ + ";" + process_file$, "--load-filaments", filament_file$, "--curr-bed-type", opts{"bed"}, "--arrange", "1", "--orient", opts{"orient"}, "--slice", "0", "--outputdir", out_dir$, "--export-3mf", sliced_name$, model$])
+
+IF NOT FILE.EXISTS(result_file$) THEN Fail(4, "slicer wrote no result.json (exit " + STR$(run{"exit_code"}) + ")" + CHR$(10) + run{"output"})
+DIM res = JSON.PARSE(TXTREADER$(result_file$))
+IF res{"return_code"} <> 0 THEN Fail(4, "slicer error " + STR$(res{"return_code"}) + ": " + res{"error_string"})
+
+PRINT "printer   " + machine_preset$ + ", " + opts{"bed"}
+PRINT "process   " + opts{"process"}
+PRINT "filament  " + opts{"filament"} + " (" + FirstValue$(filament, "nozzle_temperature") + " C)"
+FOR EACH plate IN res{"sliced_plates"}
+    DIM grams = 0
+    FOR EACH spool IN plate{"filaments"}
+        grams = grams + spool{"total_used_g"}
+    NEXT spool
+    DIM has_support$ = "no"
+    FOR EACH feature$ IN MAP.KEYS(plate{"feature_type_times"})
+        IF STARTSWITH(feature$, "Support") THEN has_support$ = "yes"
+    NEXT feature$
+    DIM warning$ = plate{"warning_message"}
+    IF LEN(warning$) = 0 THEN warning$ = "none"
+    PRINT "plate " + STR$(plate{"id"}) + "   time " + Duration$(plate{"total_predication"}) + "   filament " + STR$(ROUND(grams, 1)) + " g   supports " + has_support$ + "   warnings " + warning$
+    FOR EACH placed IN plate{"objects"}
+        DIM box = placed{"bbox"}
+        PRINT "  object  " + placed{"name"} + "  " + STR$(ROUND(box{"width"}, 2)) + " x " + STR$(ROUND(box{"depth"}, 2)) + " x " + STR$(ROUND(box{"height"}, 2)) + " mm"
+    NEXT placed
+NEXT plate
+PRINT "sliced    " + out_dir$ + "\" + sliced_name$
+END 0

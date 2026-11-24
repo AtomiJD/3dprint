@@ -1,0 +1,14 @@
+# SolidCraft binaries (installed copy, not source)
+/solidcraft/
+
+# Generated per part: resolved presets, G-code, sliced project
+/parts/*/slice/
+*.bak
+tmp/
+
+# Session state
+/.claude/last_session.md
+/.claude/session_started
+/.claude/sessions.jsonl
+/.claude/settings.local.json
+/.claude/worktrees/

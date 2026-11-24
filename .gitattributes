@@ -1,0 +1,3 @@
+*.sc diff=solidcraft
+*.3mf binary
+*.step text eol=lf
