@@ -1,4 +1,0 @@
-Minox Cassette Designs by RobMiles on Thingiverse: https://www.thingiverse.com/thing:6706584
-
-Summary:
-Use these designs to make your own Minox cassettes. They have been tested in the Minox B camera and should work in others.There is a 3D printable design for a film slitter here or you can buy a ready made one from here.The design was created using a Python program running inside the FreeCAD design tool. If you want to make your own modifications feel free to have a go. Load the program as a Macro and then edit line 223 to make the dir variable point the program at a folder on your machine where you want the files to be created. I'd love to know how you get on with this. 
