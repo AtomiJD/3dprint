@@ -39,9 +39,7 @@ high.
 
 ## Material and print
 
-- Filament: pink silk PLA (Atomi has a spool), sliced with
-  Bambu PLA Silk @BBL H3C. Whether the spool is Silk, Silk+ or another
-  brand is not confirmed yet; the preset follows the spool.
+- Filament: Bambu PLA Silk+ @BBL H3C, pink (the spool Atomi has).
 - Nozzle and layer height: 0.4, 0.20mm Standard @BBL H3C
 - Orientation on the plate: upright, the foot on the plate. Reason: the
   walls lean outwards at no more than 45 degrees from vertical, so they
