@@ -3,6 +3,16 @@
 Ticket: 3dprint #1106
 Status: agreed 2026-11-26
 
+Changed 2026-11-26 during design, to be confirmed by Atomi:
+- `rim_diameter` 150 -> 160. Rounding the tips takes 4.9 off each one, so
+  150 gave a bowl only 140 across. 160 gives 150.1 across the rounded tips.
+- `foot_scale` 0.66 -> 0.70, so the ridges still lean about 42 degrees with
+  the larger rim.
+- The bowl is not hollowed with a shell (the kernel refuses it on the turned
+  surface). The inside is a second star, cut in from floor height to the
+  rim and set in by 1.3 x `wall` horizontally. Measured square to the
+  surface the wall is 2.2 to 2.3 thick, the floor is `wall`.
+
 ## Function
 
 A bowl for folded paper lucky stars. It stands on a table and is filled and
@@ -60,10 +70,10 @@ high.
 
 | Name | Value | Allowed range | Meaning |
 |---|---|---|---|
-| rim_diameter | 150 | 100 to 250 | circle through the five rim tips, before rounding |
+| rim_diameter | 160 | 100 to 250 | circle through the five rim tips, before rounding |
 | bowl_height | 30 | 20 to 50 | outside height |
 | notch_ratio | 0.55 | 0.40 to 0.70 | notch radius divided by tip radius |
-| foot_scale | 0.66 | 0.55 to 0.85 | foot star size divided by rim star size |
+| foot_scale | 0.70 | 0.55 to 0.85 | foot star size divided by rim star size |
 | twist | 10 | 0 to 12 | degrees the rim is turned against the foot |
 | tip_radius | 5 | 3 to 8 | rounding of the rim tips; scaled by foot_scale at the foot |
 | notch_radius | 8 | 4 to 12 | rounding of the rim notches; scaled by foot_scale at the foot |
@@ -74,12 +84,13 @@ high.
 
 Derived:
 
-- rim tip radius 75, rim notch radius 41.25
-- foot tip radius 49.5, foot notch radius 27.2
-- a tip moves outwards by 25.5 and sideways by about 10.8 over 30 of height:
-  about 43 degrees from vertical, the steepest lean of the wall
-- size on the plate about 143 x 150 x 30 (less the tip rounding)
-- volume inside roughly 0.17 l
+- rim tip radius 80 (75.1 after rounding), rim notch radius 44
+- foot tip radius 56, foot notch radius 30.8
+- a ridge moves outwards by 24 and sideways by about 12 over 30 of height:
+  about 42 degrees from vertical, the steepest lean. The wall faces lean
+  27 to 33 degrees (measured in the model).
+- size on the plate 141.2 x 142.0 x 30
+- material volume 39 130 mm3, volume inside roughly 0.18 l
 
 ## Assumptions
 
@@ -97,7 +108,7 @@ Derived:
 
 | Check | Target | Tolerance |
 |---|---|---|
-| Size across the tips | 150 less tip rounding | +/- 1 |
+| Size from the centre to a tip | 75.1 | +/- 0.5 |
 | Height | 30 | +/- 0.3 |
 | Stands flat on the table, does not rock | yes | - |
 | Outside wall without sagging loops or drooping at the ridges | yes | - |
