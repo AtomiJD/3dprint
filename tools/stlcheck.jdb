@@ -1,0 +1,260 @@
+' stlcheck.jdb - check a binary STL: shells, orientation, open and flipped edges.
+'
+' Usage: jdBasic.exe tools\stlcheck.jdb <model.stl> [fix]
+'
+' With "fix", writes <model>-fixed.stl without the second copy of every face
+' that is in the file twice with the same direction.
+'
+' Reports per shell (triangles joined through shared vertices): triangle count,
+' signed volume and bounding box. A shell with a negative volume is inside out,
+' unless it is a cavity inside another shell. Also counts triangles whose stored
+' normal points against their winding, edges with only one triangle (holes) and
+' edges where two triangles run the same way (inconsistent winding).
+
+DIM args = OS.ARGS()
+IF LEN(args) < 2 THEN
+    PRINT "usage: stlcheck.jdb <model.stl>"
+    END 2
+ENDIF
+DIM file$ = args[1]
+DIM fix = 0
+IF LEN(args) > 2 THEN
+    IF args[2] = "fix" THEN fix = 1
+ENDIF
+DIM data$ = BINREADER$(file$)
+DIM n = UNPACK("<i", data$, 80)[0]
+PRINT file$
+PRINT "triangles " + STR$(n)
+
+DIM vid = {}
+DIM vcount = 0
+DIM parent[3 * n + 1]
+DIM ta[n + 1]
+DIM tb[n + 1]
+DIM tc[n + 1]
+DIM tvol[n + 1]
+DIM tflip[n + 1]
+DIM tminx[n + 1]
+DIM tmaxx[n + 1]
+DIM tminy[n + 1]
+DIM tmaxy[n + 1]
+DIM tminz[n + 1]
+DIM tmaxz[n + 1]
+DIM edges = {}
+DIM degenerate = 0
+DIM vx[3 * n + 1]
+DIM vy[3 * n + 1]
+DIM vz[3 * n + 1]
+DIM faces = {}
+DIM tskip[n + 1]
+DIM double_same = 0
+DIM double_opposite = 0
+
+DIM t = 0
+DO WHILE t < n
+    DIM v = UNPACK("<12f", data$, 84 + 50 * t)
+    DIM ids[3]
+    DIM k = 0
+    DO WHILE k < 3
+        DIM key$ = STR$(v[3 + 3 * k]) + "," + STR$(v[4 + 3 * k]) + "," + STR$(v[5 + 3 * k])
+        IF MAP.EXISTS(vid, key$) THEN
+            ids[k] = vid{key$}
+        ELSE
+            vid{key$} = vcount
+            vx[vcount] = v[3 + 3 * k]
+            vy[vcount] = v[4 + 3 * k]
+            vz[vcount] = v[5 + 3 * k]
+            parent[vcount] = vcount
+            ids[k] = vcount
+            vcount = vcount + 1
+        ENDIF
+        k = k + 1
+    LOOP
+    ta[t] = ids[0]
+    tb[t] = ids[1]
+    tc[t] = ids[2]
+
+    ' geometric normal from the winding
+    DIM ux = v[6] - v[3]
+    DIM uy = v[7] - v[4]
+    DIM uz = v[8] - v[5]
+    DIM wx = v[9] - v[3]
+    DIM wy = v[10] - v[4]
+    DIM wz = v[11] - v[5]
+    DIM gx = uy * wz - uz * wy
+    DIM gy = uz * wx - ux * wz
+    DIM gz = ux * wy - uy * wx
+    IF gx * gx + gy * gy + gz * gz = 0 THEN degenerate = degenerate + 1
+    tflip[t] = 0
+    IF gx * v[0] + gy * v[1] + gz * v[2] < 0 THEN tflip[t] = 1
+
+    ' signed volume of the tetrahedron to the origin
+    DIM cx = v[7] * v[11] - v[8] * v[10]
+    DIM cy = v[8] * v[9] - v[6] * v[11]
+    DIM cz = v[6] * v[10] - v[7] * v[9]
+    tvol[t] = (v[3] * cx + v[4] * cy + v[5] * cz) / 6
+
+    tminx[t] = MIN([v[3], v[6], v[9]])
+    tmaxx[t] = MAX([v[3], v[6], v[9]])
+    tminy[t] = MIN([v[4], v[7], v[10]])
+    tmaxy[t] = MAX([v[4], v[7], v[10]])
+    tminz[t] = MIN([v[5], v[8], v[11]])
+    tmaxz[t] = MAX([v[5], v[8], v[11]])
+
+    ' the same three vertices used by two triangles: a doubled face
+    DIM lo = MIN([ids[0], ids[1], ids[2]])
+    DIM hi = MAX([ids[0], ids[1], ids[2]])
+    DIM mid = ids[0] + ids[1] + ids[2] - lo - hi
+    DIM f$ = STR$(lo) + "/" + STR$(mid) + "/" + STR$(hi)
+    ' even permutation of (lo, mid, hi) = +1, odd = -1
+    DIM sign = -1
+    IF (ids[0] = lo AND ids[1] = mid) OR (ids[1] = lo AND ids[2] = mid) OR (ids[2] = lo AND ids[0] = mid) THEN sign = 1
+    IF MAP.EXISTS(faces, f$) THEN
+        IF faces{f$} = sign THEN
+            double_same = double_same + 1
+            tskip[t] = 1
+        ELSE
+            double_opposite = double_opposite + 1
+        ENDIF
+    ELSE
+        faces{f$} = sign
+    ENDIF
+
+    ' directed edges
+    k = 0
+    DO WHILE k < 3
+        DIM e$ = STR$(ids[k]) + ">" + STR$(ids[(k + 1) MOD 3])
+        IF MAP.EXISTS(edges, e$) THEN
+            edges{e$} = edges{e$} + 1
+        ELSE
+            edges{e$} = 1
+        ENDIF
+        k = k + 1
+    LOOP
+
+    ' union the three vertices
+    k = 1
+    DO WHILE k < 3
+        DIM ra = ids[0]
+        DO WHILE parent[ra] <> ra
+            ra = parent[ra]
+        LOOP
+        DIM rb = ids[k]
+        DO WHILE parent[rb] <> rb
+            rb = parent[rb]
+        LOOP
+        IF ra <> rb THEN parent[rb] = ra
+        k = k + 1
+    LOOP
+    t = t + 1
+LOOP
+PRINT "vertices " + STR$(vcount) + ", degenerate triangles " + STR$(degenerate)
+
+' edge statistics
+DIM open_edges = 0
+DIM same_way = 0
+DIM zhist = {}
+DIM nminx = 0
+DIM nmaxx = 0
+DIM nminy = 0
+DIM nmaxy = 0
+DIM nminz = 0
+DIM nmaxz = 0
+FOR EACH e2$ IN MAP.KEYS(edges)
+    DIM parts = SPLIT(e2$, ">")
+    DIM rev$ = parts[1] + ">" + parts[0]
+    IF edges{e2$} > 1 THEN
+        same_way = same_way + 1
+        DIM ia = VAL(parts[0])
+        DIM ib = VAL(parts[1])
+        IF same_way = 1 THEN
+            nminx = vx[ia]
+            nmaxx = vx[ia]
+            nminy = vy[ia]
+            nmaxy = vy[ia]
+            nminz = vz[ia]
+            nmaxz = vz[ia]
+        ENDIF
+        nminx = MIN([nminx, vx[ia], vx[ib]])
+        nmaxx = MAX([nmaxx, vx[ia], vx[ib]])
+        nminy = MIN([nminy, vy[ia], vy[ib]])
+        nmaxy = MAX([nmaxy, vy[ia], vy[ib]])
+        nminz = MIN([nminz, vz[ia], vz[ib]])
+        nmaxz = MAX([nmaxz, vz[ia], vz[ib]])
+        DIM zk$ = STR$(ROUND(vz[ia], 2)) + " to " + STR$(ROUND(vz[ib], 2))
+        IF MAP.EXISTS(zhist, zk$) THEN
+            zhist{zk$} = zhist{zk$} + 1
+        ELSE
+            zhist{zk$} = 1
+        ENDIF
+    ENDIF
+    IF NOT MAP.EXISTS(edges, rev$) THEN open_edges = open_edges + 1
+NEXT e2$
+PRINT "edges without a partner running the other way " + STR$(open_edges)
+PRINT "edges used twice in the same direction " + STR$(same_way)
+IF same_way > 0 THEN
+    PRINT "  they lie in x " + STR$(ROUND(nminx, 2)) + " .. " + STR$(ROUND(nmaxx, 2)) + "   y " + STR$(ROUND(nminy, 2)) + " .. " + STR$(ROUND(nmaxy, 2)) + "   z " + STR$(ROUND(nminz, 2)) + " .. " + STR$(ROUND(nmaxz, 2))
+    DIM shown = 0
+    FOR EACH z2$ IN MAP.KEYS(zhist)
+        IF shown < 12 THEN PRINT "  z " + z2$ + ": " + STR$(zhist{z2$})
+        shown = shown + 1
+    NEXT z2$
+    IF shown > 12 THEN PRINT "  ... and " + STR$(shown - 12) + " more height pairs"
+ENDIF
+PRINT "doubled faces, same direction " + STR$(double_same) + ", opposite direction " + STR$(double_opposite)
+
+' shells
+DIM shells = {}
+t = 0
+DO WHILE t < n
+    DIM r = ta[t]
+    DO WHILE parent[r] <> r
+        r = parent[r]
+    LOOP
+    DIM s$ = STR$(r)
+    IF MAP.EXISTS(shells, s$) THEN
+        DIM sh = shells{s$}
+        sh{"tris"} = sh{"tris"} + 1
+        sh{"vol"} = sh{"vol"} + tvol[t]
+        sh{"flip"} = sh{"flip"} + tflip[t]
+        sh{"minx"} = MIN([sh{"minx"}, tminx[t]])
+        sh{"maxx"} = MAX([sh{"maxx"}, tmaxx[t]])
+        sh{"miny"} = MIN([sh{"miny"}, tminy[t]])
+        sh{"maxy"} = MAX([sh{"maxy"}, tmaxy[t]])
+        sh{"minz"} = MIN([sh{"minz"}, tminz[t]])
+        sh{"maxz"} = MAX([sh{"maxz"}, tmaxz[t]])
+        shells{s$} = sh
+    ELSE
+        shells{s$} = { "tris": 1, "vol": tvol[t], "flip": tflip[t], "minx": tminx[t], "maxx": tmaxx[t], "miny": tminy[t], "maxy": tmaxy[t], "minz": tminz[t], "maxz": tmaxz[t] }
+    ENDIF
+    t = t + 1
+LOOP
+
+PRINT "shells " + STR$(MAP.SIZE(shells))
+DIM total = 0
+FOR EACH s2$ IN MAP.KEYS(shells)
+    DIM h = shells{s2$}
+    total = total + h{"vol"}
+    DIM verdict$ = "ok"
+    IF h{"vol"} < 0 THEN verdict$ = "INSIDE OUT (or a cavity)"
+    PRINT "  tris " + STR$(h{"tris"}) + "  volume " + STR$(ROUND(h{"vol"}, 2)) + " mm3  stored normals against winding " + STR$(h{"flip"}) + "  " + verdict$
+    PRINT "    x " + STR$(ROUND(h{"minx"}, 2)) + " .. " + STR$(ROUND(h{"maxx"}, 2)) + "   y " + STR$(ROUND(h{"miny"}, 2)) + " .. " + STR$(ROUND(h{"maxy"}, 2)) + "   z " + STR$(ROUND(h{"minz"}, 2)) + " .. " + STR$(ROUND(h{"maxz"}, 2))
+NEXT s2$
+PRINT "total signed volume " + STR$(ROUND(total, 2)) + " mm3"
+
+' fix: write a copy without the second copy of each doubled face
+IF fix = 1 AND double_same > 0 THEN
+    DIM kept = []
+    t = 0
+    DO WHILE t < n
+        IF tskip[t] <> 1 THEN
+            ' packed again from the values, with the attribute word set to 0
+            DIM q = UNPACK("<12f", data$, 84 + 50 * t)
+            kept = APPEND(kept, PACK$("<12fs", q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11], 0))
+        ENDIF
+        t = t + 1
+    LOOP
+    DIM out$ = LEFT$(file$, LEN(file$) - 4) + "-fixed.stl"
+    BINWRITER out$, PACK$("<80xi", LEN(kept)) + JOIN(kept, "")
+    PRINT "wrote " + out$ + " with " + STR$(LEN(kept)) + " triangles"
+ENDIF

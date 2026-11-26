@@ -7,6 +7,7 @@
 '   nozzle=    nozzle diameter  (default 0.4)
 '   bed=       plate type       (default "Textured PEI Plate")
 '   orient=    1 lets the slicer pick the orientation (default 0: keep the model's)
+'   set.<key>= one key of the process preset, e.g. set.wall_generator=arachne
 '
 ' Bambu Studio's command line reads a preset file as it is: it follows neither
 ' "inherits" nor "include". Each preset is therefore resolved into one
@@ -84,13 +85,18 @@ IF LEN(argv) < 3 THEN Fail(2, "usage: slice.jdb <model.3mf|model.step> <out_dir>
 
 DIM model$ = PATH.ABS$(argv[1])
 DIM out_dir$ = PATH.ABS$(argv[2])
+DIM process_set = {}
 DIM opts = { "process": "0.20mm Standard @BBL H3C", "filament": "Bambu PLA Basic @BBL H3C", "nozzle": "0.4", "bed": "Textured PEI Plate", "orient": "0" }
 FOR i = 3 TO LEN(argv) - 1
     DIM cut = INSTR(argv[i], "=")
     IF cut < 1 THEN Fail(2, "not a key=value option: " + argv[i])
     DIM opt_key$ = LEFT$(argv[i], cut)
-    IF NOT MAP.EXISTS(opts, opt_key$) THEN Fail(2, "unknown option: " + opt_key$)
-    opts{opt_key$} = MID$(argv[i], cut + 1)
+    IF STARTSWITH(opt_key$, "set.") THEN
+        process_set{MID$(opt_key$, 4)} = MID$(argv[i], cut + 1)
+    ELSE
+        IF NOT MAP.EXISTS(opts, opt_key$) THEN Fail(2, "unknown option: " + opt_key$)
+        opts{opt_key$} = MID$(argv[i], cut + 1)
+    ENDIF
 NEXT i
 
 IF NOT FILE.EXISTS(model$) THEN Fail(2, "model not found: " + model$)
@@ -100,6 +106,13 @@ DIM machine_preset$ = printer_model$ + " " + opts{"nozzle"} + " nozzle"
 DIM machine = FlattenPreset(preset_root$ + "\machine", machine_preset$)
 DIM process = FlattenPreset(preset_root$ + "\process", opts{"process"})
 DIM filament = FlattenPreset(preset_root$ + "\filament", opts{"filament"})
+
+' set.<key>=<value> changes one key of the resolved process preset
+FOR EACH set_key$ IN MAP.KEYS(process_set)
+    IF NOT MAP.EXISTS(process, set_key$) THEN Fail(2, "process preset has no key: " + set_key$)
+    process{set_key$} = process_set{set_key$}
+    PRINT "set       " + set_key$ + " = " + process_set{set_key$}
+NEXT set_key$
 
 IF FirstValue$(machine, "printer_model") <> printer_model$ THEN Fail(3, "machine preset is not a " + printer_model$ + ": " + machine_preset$)
 IF LEN(FirstValue$(machine, "machine_start_gcode")) < min_start_gcode_chars THEN Fail(3, "resolved machine preset has no real start G-code - refusing to slice")

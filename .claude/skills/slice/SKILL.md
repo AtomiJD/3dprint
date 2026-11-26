@@ -18,6 +18,13 @@ D:\usr\dev\cc\build\jdBasic.exe tools\slice.jdb parts\<slug>\export\<slug>.3mf p
 | `nozzle=` | `0.4` |
 | `bed=` | `Textured PEI Plate` |
 | `orient=` | `0` (keep the model's orientation) |
+| `set.<key>=` | none; changes one key of the resolved process preset, e.g. `set.wall_generator=arachne` |
+
+Walls thinner than the line width (0.42 for the 0.4 nozzle) are left out by
+the default `classic` wall generator without a warning. A part with such
+walls needs `set.wall_generator=arachne`. For a foreign STL,
+`tools\stlcheck.jdb <model.stl>` reports shells, inside-out shells, holes and
+doubled faces.
 
 Quote an option whose value has spaces: `"filament=Bambu PETG HF @BBL H3C"`.
 Take the preset names from the brief. Available ones are the file names in
