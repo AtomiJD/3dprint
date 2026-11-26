@@ -24,8 +24,8 @@ upwards, and a slight turn between foot and rim.
 
 | Mating part | Feature | Measured | Tool | Fit wanted |
 |---|---|---|---|---|
-| Paper lucky star | width across | about 6 | by eye (Atomi) | must not wedge in a point of the bowl |
-| Paper lucky star | height | about 3 | by eye (Atomi) | - |
+| Paper lucky star | width across | 14 (first estimate was 6) | Atomi, corrected after print 1 | must not wedge in a point of the bowl |
+| Paper lucky star | height | 7 (first estimate was 3) | Atomi, corrected after print 1 | - |
 | Table | flat surface | - | - | bowl stands flat, does not rock |
 
 No part mates with the bowl. The size is a wish: about 150 across, about 30
