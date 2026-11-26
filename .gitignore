@@ -15,3 +15,6 @@ tmp/
 
 # SolidCraft lock files of open designs
 .~*.lock
+
+# Phone originals carry location data; only the cleaned copies are tracked
+/parts/*/pictures/IMG_*
