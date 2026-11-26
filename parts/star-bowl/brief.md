@@ -3,7 +3,7 @@
 Ticket: 3dprint #1106
 Status: agreed 2026-11-26
 
-Changed 2026-11-26 during design, to be confirmed by Atomi:
+Changed 2026-11-26 during design, confirmed by Atomi the same day:
 - `rim_diameter` 150 -> 160. Rounding the tips takes 4.9 off each one, so
   150 gave a bowl only 140 across. 160 gives 150.1 across the rounded tips.
 - `foot_scale` 0.66 -> 0.70, so the ridges still lean about 42 degrees with
