@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"D:/usr/dev/cc/tools/hooks/check_images.ps1\"",
+            "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"D:/usr/bin/jdbasic/current/tools/check_images.ps1\"",
             "timeout": 120,
             "statusMessage": "Checking images for personal metadata..."
           }
@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "JDTRAKR_URL=https://trakr.jdbasic.tech \"D:/usr/dev/cc/build/jdBasic.exe\" \"D:/usr/dev/cc/tools/hooks/session_end.jdb\" 3dprint >/dev/null 2>&1 || true",
+            "command": "JDTRAKR_URL=https://trakr.jdbasic.tech \"D:/usr/bin/jdbasic/current/jdBasic.exe\" \"D:/usr/bin/jdbasic/current/tools/session_end.jdb\" 3dprint >/dev/null 2>&1 || true",
             "timeout": 30
           }
         ]
