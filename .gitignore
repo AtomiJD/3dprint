@@ -21,3 +21,6 @@ tmp/
 
 # Word source of the filament stock: 14 MB, and its document properties carry a personal name
 /FilamentLager/*.docx
+
+# Foreign Minox cassette download, not part of this repo
+/parts/minox-cassette/
