@@ -11,7 +11,7 @@
 IMPORT CELLS
 
 DIM cli = OS.ARGS()
-DIM docx$ = "D:/usr/dev/3dprint/tmp/AtomiFilamentLager.docx"
+DIM docx$ = "D:/usr/dev/3dprint/FilamentLager/AtomiFilamentLager.docx"
 IF LEN(cli) > 1 THEN docx$ = cli[LEN(cli) - 1]
 DIM here$ = PATH.DIRNAME$(docx$)
 DIM base$ = PATH.JOIN$(here$, "AtomiFilamentLager")
