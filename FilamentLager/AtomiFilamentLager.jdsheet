@@ -1,0 +1,266 @@
+' jdsheet 1
+A1: Material
+B1: Linie
+C1: Farbe
+D1: Code
+E1: Form
+F1: Menge
+G1: Bild
+I1: Summe
+A2: PLA
+B2: Silk+
+C2: Pink
+D2: 13207
+E2: Spule
+INPUT F2: 1
+G2: image20.jpeg
+I2: PLA
+J2 = SUM(IIF(A2:A37 = I2, F2:F37, 0))
+A3: PLA
+B3: Basic
+C3: Orange
+D3: 10300
+E3: Nachfüllung
+INPUT F3: 1
+G3: image34.jpeg
+I3: PETG
+J3 = SUM(IIF(A2:A37 = I3, F2:F37, 0))
+A4: PLA
+B4: Basic
+C4: Kürbis-Orange
+D4: 10301
+E4: Spule
+INPUT F4: 1
+G4: image2.jpeg
+I4: TPU
+J4 = SUM(IIF(A2:A37 = I4, F2:F37, 0))
+A5: PLA
+B5: Silk+
+C5: Gold
+D5: 13405
+E5: Spule
+INPUT F5: 1
+G5: image19.jpeg
+I5: Zubehör
+J5 = SUM(IIF(A2:A37 = I5, F2:F37, 0))
+A6: PLA
+B6: Basic
+C6: Sonnenblumen-Gelb
+D6: 10402
+E6: Spule
+INPUT F6: 1
+G6: image14.jpeg
+I6: Spulen gesamt
+J6 = SUM(J2:J4)
+A7: PLA
+B7: Basic
+C7: Bambusgrün
+D7: 10501
+E7: Spule
+INPUT F7: 1
+G7: image15.jpeg
+A8: PLA
+B8: Basic
+C8: Türkis
+D8: 10605
+E8: Nachfüllung
+INPUT F8: 1
+G8: image9.jpeg
+A9: PLA
+B9: Matte
+C9: Marineblau
+D9: 11600
+E9: Spule
+INPUT F9: 1
+G9: image1.png
+A10: PLA
+B10: Basic
+C10: Lila
+D10: 10700
+E10: Nachfüllung
+INPUT F10: 1
+G10: image16.jpeg
+A11: PLA
+B11: Translucent
+C11: Lavendel
+D11: 13711
+E11: Spule
+INPUT F11: 1
+G11: image10.jpeg
+A12: PLA
+B12: Basic
+C12: Indigo-Violett
+D12: 10701
+E12: Nachfüllung
+INPUT F12: 1
+G12: image6.jpeg
+A13: PLA
+B13: Basic
+C13: Magenta
+D13: 10202
+E13: Nachfüllung
+INPUT F13: 1
+G13: image17.jpeg
+A14: PLA
+B14: Translucent
+C14: Kirschrosa
+D14: 13211
+E14: Spule
+INPUT F14: 1
+G14: image11.jpeg
+A15: PLA
+B15: Basic
+C15: Heißes Pink
+D15: 10204
+E15: Spule
+INPUT F15: 1
+G15: image4.jpeg
+A16: PLA
+B16: Basic
+C16: Pink
+D16: 10203
+E16: Nachfüllung
+INPUT F16: 1
+G16: image18.jpeg
+A17: PLA
+B17: Basic
+C17: Braun
+D17: 10800
+E17: Nachfüllung
+INPUT F17: 1
+G17: image7.png
+A18: PLA
+B18: Basic
+C18: Kakaobraun
+D18: 10802
+E18: Nachfüllung
+INPUT F18: 1
+G18: image33.jpeg
+A19: PLA
+B19: Basic
+C19: Hellgrau
+D19: 10104
+E19: Nachfüllung
+INPUT F19: 1
+G19: image32.jpeg
+A20: PLA
+B20: Basic
+C20: Grau
+D20: 10103
+E20: Nachfüllung
+INPUT F20: 1
+G20: image8.png
+A21: PLA
+B21: Basic
+C21: Grau
+D21: 10103
+E21: Spule
+INPUT F21: 1
+G21: image8.png
+A22: PLA
+B22: Basic
+C22: Schwarz
+D22: 10101
+E22: Spule
+INPUT F22: 1
+G22: image5.png
+A23: PLA
+B23: Basic
+C23: Schwarz
+D23: 10101
+E23: Nachfüllung
+INPUT F23: 1
+G23: image5.png
+A24: PLA
+B24: Palette CMYKW
+INPUT F24: 1
+G24: image3.jpeg
+A25: PETG
+B25: Basic
+C25: Rot
+D25: 30201
+E25: Nachfüllung
+INPUT F25: 1
+G25: image30.png
+A26: PETG
+B26: Basic
+C26: Orange
+D26: 30301
+E26: Nachfüllung
+INPUT F26: 1
+G26: image31.jpeg
+A27: PETG
+B27: Basic
+C27: Gelb
+D27: 30402
+E27: Nachfüllung
+INPUT F27: 1
+G27: image29.png
+A28: PETG
+B28: Basic
+C28: Grün
+D28: 30502
+E28: Nachfüllung
+INPUT F28: 1
+G28: image26.jpeg
+A29: PETG
+B29: Translucent
+C29: Lichtblau
+D29: 32600
+E29: Spule
+INPUT F29: 1
+G29: image25.jpeg
+A30: PETG
+B30: Basic
+C30: Reflex Blue
+D30: 30603
+E30: Nachfüllung
+INPUT F30: 1
+G30: image28.png
+A31: PETG
+B31: Translucent
+C31: Violett
+D31: 32700
+E31: Nachfüllung
+INPUT F31: 1
+G31: image23.jpeg
+A32: PETG
+B32: Translucent
+C32: Pink
+D32: 32200
+E32: Nachfüllung
+INPUT F32: 1
+G32: image24.jpeg
+A33: PETG
+B33: Matte
+C33: Weiß
+D33: 35100
+E33: Spule
+INPUT F33: 2
+G33: image21.jpeg
+A34: PETG
+B34: Translucent
+C34: Transparent
+D34: 32101
+E34: Nachfüllung
+INPUT F34: 1
+G34: image22.png
+A35: PETG
+B35: Basic
+C35: Schwarz
+D35: 30105
+E35: Nachfüllung
+INPUT F35: 1
+G35: image27.png
+A36: TPU
+B36: 75A (2.85mm)
+C36: Pink
+D36: 56701
+E36: Spule
+INPUT F36: 1
+G36: image13.jpeg
+A37: Zubehör
+B37: Bambu Reusable Spool
+C37: Niedrige Temperatur (≤70°C)
+INPUT F37: 2
+G37: image12.png

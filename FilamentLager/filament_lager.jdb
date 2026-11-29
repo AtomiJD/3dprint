@@ -1,0 +1,406 @@
+' filament_lager.jdb - the filament stock out of the order confirmations in
+' AtomiFilamentLager.docx: one row per filament, sorted by material, line
+' and colour, with a picture of each, as a CELLS sheet (with sums per
+' material) and as an HTML table that opens in any browser.
+'
+'   jdBasic filament_lager.jdb [path.docx]
+'
+' Writes next to the document: AtomiFilamentLager.jdsheet and
+' AtomiFilamentLager.html (pictures inside, no other files needed).
+
+IMPORT CELLS
+
+DIM cli = OS.ARGS()
+DIM docx$ = "D:/usr/dev/3dprint/tmp/AtomiFilamentLager.docx"
+IF LEN(cli) > 1 THEN docx$ = cli[LEN(cli) - 1]
+DIM here$ = PATH.DIRNAME$(docx$)
+DIM base$ = PATH.JOIN$(here$, "AtomiFilamentLager")
+DIM thumbs$ = PATH.JOIN$(here$, "thumbs")
+IF NOT FILE.ISDIR(thumbs$) THEN MKDIR thumbs$
+
+FUNC Unescape$(t$)
+    DIM r$ = REPLACE$(t$, "&lt;", "<")
+    r$ = REPLACE$(r$, "&gt;", ">")
+    r$ = REPLACE$(r$, "&quot;", CHR$(34))
+    r$ = REPLACE$(r$, "&apos;", "'")
+    RETURN REPLACE$(r$, "&amp;", "&")
+ENDFUNC
+
+FUNC Html$(t$)
+    DIM r$ = REPLACE$(t$, "&", "&amp;")
+    r$ = REPLACE$(r$, "<", "&lt;")
+    RETURN REPLACE$(r$, ">", "&gt;")
+ENDFUNC
+
+' ---------------------------------------------------------------- read
+
+DIM z = ZIP.READ(docx$)
+DIM doc$ = z{"word/document.xml"}
+DIM rels$ = z{"word/_rels/document.xml.rels"}
+DIM media AS MAP
+DIM found = REGEX.FINDALL("<Relationship [^>]*>", rels$)
+DIM i = 0
+FOR i = 0 TO LEN(found) - 1
+    DIM rel$ = "" + found[i]
+    DIM rid = REGEX.FINDALL("Id=""(rId[0-9]+)""", rel$)
+    DIM tgt = REGEX.FINDALL("Target=""([^""]+)""", rel$)
+    IF LEN(rid) > 0 AND LEN(tgt) > 0 THEN media{rid[0][0]} = "word/" + tgt[0][0]
+NEXT i
+
+' every paragraph as its text and the pictures in it
+DIM items = []
+DIM paras = REGEX.FINDALL("<w:p[ >].*?</w:p>", doc$)
+FOR i = 0 TO LEN(paras) - 1
+    DIM p$ = "" + paras[i]
+    DIM runs = REGEX.FINDALL("<w:t(?: [^>]*)?>([^<]*)</w:t>", p$)
+    DIM text$ = ""
+    DIM k = 0
+    FOR k = 0 TO LEN(runs) - 1
+        text$ = text$ + runs[k][0]
+    NEXT k
+    DIM pics = REGEX.FINDALL("r:embed=""(rId[0-9]+)""", p$)
+    FOR k = 0 TO LEN(pics) - 1
+        items = APPEND(items, [["img", media{pics[k][0]}]])
+    NEXT k
+    text$ = TRIM$(Unescape$(text$))
+    IF text$ <> "" THEN items = APPEND(items, [["text", text$]])
+NEXT i
+
+' A confirmation lists a picture, the product, "colour (code) / form /
+' weight" and the quantity "X1"; the description or the quantity may miss.
+DIM entries = []
+DIM cur AS MAP
+DIM pending = FALSE
+FOR i = 0 TO LEN(items) - 1
+    DIM kind$ = items[i][0]
+    DIM item$ = items[i][1]
+    IF kind$ = "img" THEN
+        IF pending THEN entries = APPEND(entries, [cur])
+        pending = FALSE
+        cur = {"img": item$, "product": "", "desc": "", "qty": 0}
+        pending = TRUE
+    ELSEIF pending THEN
+        IF STARTSWITH(item$, "Bestellte Artikel") THEN
+            IF pending THEN entries = APPEND(entries, [cur])
+        pending = FALSE
+        ELSEIF REGEX.MATCH("[Xx][0-9]+", item$) THEN
+            cur{"qty"} = VAL(MID$(item$, 1))
+        ELSEIF cur{"product"} = "" THEN
+            cur{"product"} = item$
+        ELSE
+            cur{"desc"} = item$
+        ENDIF
+    ENDIF
+NEXT i
+IF pending THEN entries = APPEND(entries, [cur])
+
+' ---------------------------------------------------------------- tidy
+
+FUNC FormOf$(t$)
+    DIM l$ = LCASE$(t$)
+    IF INSTR(l$, "nachf") >= 0 OR INSTR(l$, "refill") >= 0 THEN RETURN "Nachfüllung"
+    IF INSTR(l$, "spul") >= 0 OR INSTR(l$, "spool") >= 0 THEN RETURN "Spule"
+    RETURN TRIM$(t$)
+ENDFUNC
+
+FUNC ColourOf$(t$)
+    DIM c$ = TRIM$(t$)
+    IF c$ = "White" THEN RETURN "Weiß"
+    RETURN c$
+ENDFUNC
+
+DIM rows = []
+DIM seen AS MAP
+FOR i = 0 TO LEN(entries) - 1
+    DIM ent = entries[i]
+    DIM product$ = ent{"product"}
+    DIM words = SPLIT(product$, " ")
+    DIM material$ = words[0]
+    DIM series$ = TRIM$(MID$(product$, LEN(material$)))
+    IF material$ <> "PLA" AND material$ <> "PETG" AND material$ <> "TPU" THEN
+        material$ = "Zubehör"
+        series$ = product$
+    ENDIF
+    DIM colour$ = ""
+    DIM code$ = ""
+    DIM form$ = ""
+    DIM weight$ = ""
+    DIM parts = SPLIT(ent{"desc"}, "/")
+    IF ent{"desc"} <> "" THEN
+        DIM first$ = TRIM$(parts[0])
+        DIM paren = INSTR(first$, "(")
+        IF paren >= 0 THEN
+            colour$ = ColourOf$(LEFT$(first$, paren))
+            code$ = REPLACE$(MID$(first$, paren + 1), ")", "")
+        ELSE
+            colour$ = ColourOf$(first$)
+        ENDIF
+        ' an accessory's line is a description, not a colour and a code
+        IF material$ = "Zubehör" THEN
+            colour$ = TRIM$(ent{"desc"})
+            code$ = ""
+        ENDIF
+        IF LEN(parts) > 1 THEN form$ = FormOf$(parts[1])
+        IF LEN(parts) > 2 THEN weight$ = REPLACE$(TRIM$(parts[2]), "1kg", "1 kg")
+    ENDIF
+    DIM missing = 0
+    DIM qty = ent{"qty"}
+    IF qty = 0 THEN
+        qty = 1
+        missing = 1
+    ENDIF
+    DIM key$ = material$ + "|" + series$ + "|" + code$ + "|" + colour$ + "|" + form$
+    IF MAP.EXISTS(seen, key$) THEN
+        ' the same filament in two confirmations: one row, both counted
+        DIM at = seen{key$}
+        rows[at]{"qty"} = rows[at]{"qty"} + qty
+        rows[at]{"times"} = rows[at]{"times"} + 1
+        rows[at]{"missing"} = rows[at]{"missing"} + missing
+    ELSE
+        seen{key$} = LEN(rows)
+        rows = APPEND(rows, [{"material": material$, "line": series$, "colour": colour$, "code": code$, "form": form$, "weight": weight$, "qty": qty, "img": ent{"img"}, "times": 1, "missing": missing}])
+    ENDIF
+NEXT i
+
+' ---------------------------------------------------------------- colours
+
+' A small JPEG per picture for the page, and the colour of the filament:
+' the mean of the vase in the middle of the picture, its light background
+' (taken from the right edge) left out.
+FUNC U32(b$, at)
+    RETURN BYTEAT(b$, at) + BYTEAT(b$, at + 1) * 256 + BYTEAT(b$, at + 2) * 65536 + BYTEAT(b$, at + 3) * 16777216
+ENDFUNC
+
+FUNC SwatchOf(bmp$)
+    DIM b$ = BINREADER$(bmp$)
+    DIM base = U32(b$, 10)
+    DIM w = U32(b$, 18)
+    DIM h = U32(b$, 22)
+    DIM px = INT((BYTEAT(b$, 28) + BYTEAT(b$, 29) * 256) / 8)
+    DIM stride = INT((w * px + 3) / 4) * 4
+    ' the background at the right edge, half way down (rows run bottom-up)
+    DIM at = base + INT(h / 2) * stride + (w - 2) * px
+    DIM bg_b = BYTEAT(b$, at)
+    DIM bg_g = BYTEAT(b$, at + 1)
+    DIM bg_r = BYTEAT(b$, at + 2)
+    DIM sr = 0
+    DIM sg = 0
+    DIM sb = 0
+    DIM n = 0
+    DIM ar = 0
+    DIM ag = 0
+    DIM ab = 0
+    DIM an = 0
+    DIM y = 0
+    DIM x = 0
+    FOR y = INT(h * 0.25) TO INT(h * 0.7) STEP 2
+        FOR x = INT(w * 0.32) TO INT(w * 0.68) STEP 2
+            at = base + y * stride + x * px
+            DIM cb = BYTEAT(b$, at)
+            DIM cg = BYTEAT(b$, at + 1)
+            DIM cr = BYTEAT(b$, at + 2)
+            ar = ar + cr
+            ag = ag + cg
+            ab = ab + cb
+            an = an + 1
+            IF ABS(cr - bg_r) + ABS(cg - bg_g) + ABS(cb - bg_b) > 30 THEN
+                sr = sr + cr
+                sg = sg + cg
+                sb = sb + cb
+                n = n + 1
+            ENDIF
+        NEXT x
+    NEXT y
+    ' a white vase on a light ground: little differs, take the whole middle
+    IF n < an / 10 THEN RETURN [INT(ar / an), INT(ag / an), INT(ab / an)]
+    RETURN [INT(sr / n), INT(sg / n), INT(sb / n)]
+ENDFUNC
+
+' The place of a colour in the rainbow: red, orange, yellow, green, cyan,
+' blue, violet, pink by hue, then the browns, the greys from white to black,
+' then the many-coloured.
+FUNC RainbowRank(rgb, colour$)
+    IF INSTR(LCASE$(colour$), "palette") >= 0 OR colour$ = "" THEN RETURN 900
+    DIM r = rgb[0] / 255
+    DIM g = rgb[1] / 255
+    DIM b = rgb[2] / 255
+    DIM hi = r
+    IF g > hi THEN hi = g
+    IF b > hi THEN hi = b
+    DIM lo = r
+    IF g < lo THEN lo = g
+    IF b < lo THEN lo = b
+    DIM d = hi - lo
+    DIM sat = 0
+    IF hi > 0 THEN sat = d / hi
+    IF sat < 0.08 OR d < 0.06 THEN RETURN 500 + INT((1 - hi) * 100)
+    DIM hue = 0
+    IF hi = r THEN
+        hue = 60 * ((g - b) / d)
+    ELSEIF hi = g THEN
+        hue = 60 * ((b - r) / d + 2)
+    ELSE
+        hue = 60 * ((r - g) / d + 4)
+    ENDIF
+    IF hue < 0 THEN hue = hue + 360
+    ' dark reds and oranges are browns, after the rainbow
+    IF hue < 50 ANDALSO hi < 0.5 THEN RETURN 400 + INT((1 - hi) * 100)
+    ' red starts the rainbow, pink ends it
+    RETURN (hue + 5) MOD 360
+ENDFUNC
+
+FUNC Hex2$(n)
+    DIM h$ = HEX$(n)
+    IF LEN(h$) < 2 THEN h$ = "0" + h$
+    RETURN h$
+ENDFUNC
+
+DIM thumb_of AS MAP
+DIM swatch_of AS MAP
+FOR i = 0 TO LEN(rows) - 1
+    DIM src$ = rows[i]{"img"}
+    IF NOT MAP.EXISTS(thumb_of, src$) THEN
+        DIM full$ = PATH.JOIN$(thumbs$, "full_" + PATH.BASENAME$(src$))
+        BINWRITER full$, z{src$}
+        DIM wh = IMAGE.SIZE(full$)
+        DIM th = INT(140 * wh[1] / wh[0])
+        DIM small$ = PATH.JOIN$(thumbs$, PATH.BASENAME$(src$) + ".jpg")
+        DIM rc = IMAGE.RESIZE(full$, small$, 140, th)
+        KILL full$
+        thumb_of{src$} = "data:image/jpeg;base64," + CODEC.BASE64_ENCODE$(BINREADER$(small$))
+        DIM bmp$ = PATH.JOIN$(thumbs$, "probe.bmp")
+        rc = IMAGE.CONVERT(small$, bmp$)
+        swatch_of{src$} = SwatchOf(bmp$)
+        KILL bmp$
+    ENDIF
+    DIM rgb = swatch_of{src$}
+    rows[i]{"rank"} = RainbowRank(rgb, rows[i]{"colour"})
+    rows[i]{"hex"} = "#" + Hex2$(rgb[0]) + Hex2$(rgb[1]) + Hex2$(rgb[2])
+NEXT i
+
+' material first (PLA, PETG, TPU, accessories), then the rainbow
+FUNC MaterialRank(m$)
+    IF m$ = "PLA" THEN RETURN 1
+    IF m$ = "PETG" THEN RETURN 2
+    IF m$ = "TPU" THEN RETURN 3
+    RETURN 4
+ENDFUNC
+DIM sort_keys = []
+FOR i = 0 TO LEN(rows) - 1
+    sort_keys = APPEND(sort_keys, MaterialRank(rows[i]{"material"}) * 10000 + rows[i]{"rank"} * 10 + i / 1000)
+NEXT i
+DIM order = GRADE(sort_keys)
+DIM sorted = []
+FOR i = 0 TO LEN(order) - 1
+    sorted = APPEND(sorted, [rows[order[i]]])
+NEXT i
+
+' ---------------------------------------------------------------- sheet
+
+' The stock as a sheet: a row per filament, sums per material as formulas,
+' so a changed quantity in the .jdsheet updates the totals.
+DIM s = CELLS.NEW()
+DIM heads = ["Material", "Linie", "Farbe", "Code", "Form", "Menge", "Bild"]
+DIM col_letters = ["A", "B", "C", "D", "E", "F", "G"]
+FOR i = 0 TO LEN(heads) - 1
+    CELLS.SET(s, col_letters[i] + "1", heads[i])
+NEXT i
+FOR i = 0 TO LEN(sorted) - 1
+    DIM r = sorted[i]
+    DIM row$ = STR$(i + 2)
+    CELLS.SET(s, "A" + row$, r{"material"})
+    CELLS.SET(s, "B" + row$, r{"line"})
+    CELLS.SET(s, "C" + row$, r{"colour"})
+    CELLS.SET(s, "D" + row$, r{"code"})
+    CELLS.SET(s, "E" + row$, r{"form"})
+    CELLS.SET_INPUT(s, "F" + row$, STR$(r{"qty"}))
+    CELLS.SET(s, "G" + row$, PATH.BASENAME$(r{"img"}))
+NEXT i
+DIM last$ = STR$(LEN(sorted) + 1)
+DIM mats = ["PLA", "PETG", "TPU", "Zubehör"]
+FOR i = 0 TO LEN(mats) - 1
+    CELLS.SET(s, "I" + STR$(i + 2), mats[i])
+    CELLS.SET(s, "J" + STR$(i + 2), "=SUM(IIF(A2:A" + last$ + " = I" + STR$(i + 2) + ", F2:F" + last$ + ", 0))")
+NEXT i
+CELLS.SET(s, "I1", "Summe")
+CELLS.SET(s, "I6", "Spulen gesamt")
+CELLS.SET(s, "J6", "=SUM(J2:J4)")
+CELLS.SAVE(s, base$ + ".jdsheet")
+
+' ---------------------------------------------------------------- page
+
+' Every row carries its material, its place in the rainbow and its quantity;
+' the buttons filter and sort the rows in the browser.
+DIM nl$ = CHR$(10)
+DIM h$ = "<!doctype html>" + nl$ + "<html lang=""de""><head><meta charset=""utf-8"">" + nl$
+h$ = h$ + "<meta name=""viewport"" content=""width=device-width, initial-scale=1"">" + nl$
+h$ = h$ + "<title>Filamentlager</title>" + nl$
+h$ = h$ + "<style>" + nl$
+h$ = h$ + ":root{--bg:#f6f6f4;--card:#fff;--ink:#222;--dim:#777;--line:#e2e2de;--head:#2f3b4c;--on:#2f3b4c;--onink:#fff}" + nl$
+h$ = h$ + "@media (prefers-color-scheme:dark){:root{--bg:#1c1d20;--card:#26282c;--ink:#e8e8e6;--dim:#9a9a96;--line:#3a3c41;--head:#3d4c63;--on:#8fb3e8;--onink:#111}}" + nl$
+h$ = h$ + "body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,Segoe UI,sans-serif}" + nl$
+h$ = h$ + "h1{margin:0 0 4px;font-size:22px}.sub{color:var(--dim);margin-bottom:14px}" + nl$
+h$ = h$ + ".bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}.bar span{color:var(--dim);font-size:13px;min-width:78px}" + nl$
+h$ = h$ + "button{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer}" + nl$
+h$ = h$ + "button.on{background:var(--on);border-color:var(--on);color:var(--onink)}button b{margin-left:6px;opacity:.7}" + nl$
+h$ = h$ + "input{padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);width:min(320px,100%);margin:4px 0 12px}" + nl$
+h$ = h$ + "table{border-collapse:collapse;width:100%;background:var(--card);border-radius:8px;overflow:hidden}" + nl$
+h$ = h$ + "th{position:sticky;top:0;background:var(--head);color:#fff;text-align:left;padding:8px;white-space:nowrap}" + nl$
+h$ = h$ + "td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:middle}" + nl$
+h$ = h$ + "td img{width:70px;height:auto;border-radius:6px;display:block}" + nl$
+h$ = h$ + ".dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.2)}" + nl$
+h$ = h$ + "tr.group td{background:var(--bg);font-weight:600;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}" + nl$
+h$ = h$ + ".qty{text-align:center;font-weight:600}.note{color:#c47a00;font-size:12px}td.code{color:var(--dim);font-variant-numeric:tabular-nums}" + nl$
+h$ = h$ + "#none{display:none;padding:16px;color:var(--dim)}" + nl$
+h$ = h$ + "@media (max-width:640px){td.code,th.code,td.wt,th.wt{display:none}td img{width:52px}}" + nl$
+h$ = h$ + "</style></head><body>" + nl$
+h$ = h$ + "<h1>Filamentlager</h1><div class=""sub"">" + STR$(LEN(sorted)) + " Sorten aus den Bestellungen in AtomiFilamentLager.docx: " + CELLS.TEXT$(s, "J6") + " Spulen und Nachfüllungen (PLA " + CELLS.TEXT$(s, "J2") + ", PETG " + CELLS.TEXT$(s, "J3") + ", TPU " + CELLS.TEXT$(s, "J4") + ") und " + CELLS.TEXT$(s, "J5") + " leere Spulen. Die Zahl an den Knöpfen ist die der Sorten.</div>" + nl$
+h$ = h$ + "<div class=""bar"" id=""mats""><span>Art</span><button class=""on"" data-mat=""all"">Alle<b>" + STR$(LEN(sorted)) + "</b></button>"
+FOR i = 0 TO LEN(mats) - 1
+    DIM kinds = 0
+    DIM k = 0
+    FOR k = 0 TO LEN(sorted) - 1
+        IF sorted[k]{"material"} = mats[i] THEN kinds = kinds + 1
+    NEXT k
+    h$ = h$ + "<button data-mat=""" + Html$(mats[i]) + """>" + Html$(mats[i]) + "<b>" + STR$(kinds) + "</b></button>"
+NEXT i
+h$ = h$ + "</div>" + nl$
+h$ = h$ + "<div class=""bar"" id=""lines""><span>Linie</span></div>" + nl$
+h$ = h$ + "<div class=""bar"" id=""sorts""><span>Sortierung</span><button class=""on"" data-sort=""mat"">Art, dann Regenbogen</button><button data-sort=""rainbow"">Regenbogen</button><button data-sort=""name"">Farbe A-Z</button><button data-sort=""qty"">Menge</button></div>" + nl$
+h$ = h$ + "<input id=""q"" type=""search"" placeholder=""Suchen: Farbe, Linie, Code, Nachfüllung ..."">" + nl$
+h$ = h$ + "<table id=""t""><thead><tr><th>Bild</th><th>Material</th><th>Linie</th><th>Farbe</th><th class=""code"">Code</th><th>Form</th><th class=""wt"">Gewicht</th><th>Menge</th></tr></thead><tbody>" + nl$
+FOR i = 0 TO LEN(sorted) - 1
+    DIM r = sorted[i]
+    ' how often the filament came up, and how often without a quantity
+    DIM notes = []
+    IF r{"times"} > 1 THEN notes = APPEND(notes, STR$(r{"times"}) + "-mal im Dokument")
+    IF r{"missing"} > 0 THEN notes = APPEND(notes, "ohne Mengenangabe, 1 je Eintrag angenommen")
+    DIM note_html$ = ""
+    IF LEN(notes) > 0 THEN note_html$ = "<div class=""note"">" + Html$(JOIN(notes, ", ")) + "</div>"
+    h$ = h$ + "<tr data-mat=""" + Html$(r{"material"}) + """ data-line=""" + Html$(r{"line"}) + """ data-mrank=""" + STR$(MaterialRank(r{"material"})) + """ data-rank=""" + STR$(r{"rank"}) + """ data-qty=""" + STR$(r{"qty"}) + """ data-name=""" + Html$(r{"colour"}) + """>"
+    h$ = h$ + "<td><img alt="""" src=""" + thumb_of{r{"img"}} + """></td>"
+    h$ = h$ + "<td>" + Html$(r{"material"}) + "</td><td>" + Html$(r{"line"}) + "</td><td><span class=""dot"" style=""background:" + r{"hex"} + """></span>" + Html$(r{"colour"}) + note_html$ + "</td>"
+    h$ = h$ + "<td class=""code"">" + Html$(r{"code"}) + "</td><td>" + Html$(r{"form"}) + "</td><td class=""wt"">" + Html$(r{"weight"}) + "</td><td class=""qty"">" + STR$(r{"qty"}) + "</td></tr>" + nl$
+NEXT i
+h$ = h$ + "</tbody></table><div id=""none"">Nichts gefunden.</div>" + nl$
+h$ = h$ + "<script>" + nl$
+h$ = h$ + "const t=document.getElementById('t'),b=t.tBodies[0],q=document.getElementById('q'),none=document.getElementById('none');" + nl$
+h$ = h$ + "const rows=[...b.rows];let mat='all',line='all',sortBy='mat';" + nl$
+' the line buttons follow the material: only the lines it has, with their counts
+h$ = h$ + "const lines=document.getElementById('lines');" + nl$
+h$ = h$ + "function lineButtons(){const inMat=rows.filter(r=>mat==='all'||r.dataset.mat===mat);const n=new Map();for(const r of inMat)n.set(r.dataset.line,(n.get(r.dataset.line)||0)+1);if(line!=='all'&&!n.has(line))line='all';for(const o of lines.querySelectorAll('button'))o.remove();const add=(v,label,c)=>{const x=document.createElement('button');x.dataset.line=v;x.className=v===line?'on':'';x.textContent=label;const k=document.createElement('b');k.textContent=c;x.appendChild(k);lines.appendChild(x)};add('all','Alle',inMat.length);for(const [v,c] of [...n].sort((p,q)=>q[1]-p[1]||p[0].localeCompare(q[0],'de')))add(v,v,c)}" + nl$
+h$ = h$ + "const num=(r,k)=>parseFloat(r.dataset[k]);" + nl$
+h$ = h$ + "const cmp={mat:(x,y)=>num(x,'mrank')-num(y,'mrank')||num(x,'rank')-num(y,'rank'),rainbow:(x,y)=>num(x,'rank')-num(y,'rank')||num(x,'mrank')-num(y,'mrank'),name:(x,y)=>x.dataset.name.localeCompare(y.dataset.name,'de')||num(x,'mrank')-num(y,'mrank'),qty:(x,y)=>num(y,'qty')-num(x,'qty')||num(x,'mrank')-num(y,'mrank')||num(x,'rank')-num(y,'rank')};" + nl$
+h$ = h$ + "function render(){const s=q.value.toLowerCase();const shown=rows.filter(r=>(mat==='all'||r.dataset.mat===mat)&&(line==='all'||r.dataset.line===line)&&r.textContent.toLowerCase().includes(s)).sort(cmp[sortBy]);b.replaceChildren();let g='';for(const r of shown){if(sortBy==='mat'&&r.dataset.mat!==g){g=r.dataset.mat;const h=b.insertRow();h.className='group';const c=h.insertCell();c.colSpan=8;c.textContent=g}b.appendChild(r)}none.style.display=shown.length?'none':'block'}" + nl$
+h$ = h$ + "function pick(bar,key,set){bar.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;for(const o of bar.querySelectorAll('button'))o.classList.toggle('on',o===x);set(x.dataset[key]);render()})}" + nl$
+h$ = h$ + "pick(document.getElementById('mats'),'mat',v=>{mat=v;lineButtons()});pick(lines,'line',v=>line=v);pick(document.getElementById('sorts'),'sort',v=>sortBy=v);q.addEventListener('input',render);lineButtons();render();" + nl$
+h$ = h$ + "</script></body></html>" + nl$
+TXTWRITER base$ + ".html", h$
+
+PRINT LEN(entries); " Einträge im Dokument, "; LEN(sorted); " Sorten"
+FOR i = 0 TO LEN(mats) - 1
+    PRINT "  "; mats[i]; ": "; CELLS.TEXT$(s, "J" + STR$(i + 2))
+NEXT i
+PRINT "  gesamt: "; CELLS.TEXT$(s, "J6")
+PRINT "-> "; base$; ".html"
+PRINT "-> "; base$; ".jdsheet"

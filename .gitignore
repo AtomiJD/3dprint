@@ -18,3 +18,6 @@ tmp/
 
 # Phone originals carry location data; only the cleaned copies are tracked
 /parts/*/pictures/IMG_*
+
+# Word source of the filament stock: 14 MB, and its document properties carry a personal name
+/FilamentLager/*.docx
