@@ -26,6 +26,11 @@ walls needs `set.wall_generator=arachne`. For a foreign STL,
 `tools\stlcheck.jdb <model.stl>` reports shells, inside-out shells, holes and
 doubled faces.
 
+Which filament is still there and in which AMS slot it sits is in
+`FilamentLager\stock.csv` (columns `left` and `slot`, kept by Atomi). Read
+it before proposing a filament or naming a slot; an empty `slot` means not
+loaded, so ask.
+
 Quote an option whose value has spaces: `"filament=Bambu PETG HF @BBL H3C"`.
 Take the preset names from the brief. Available ones are the file names in
 `%APPDATA%\BambuStudio\system\BBL\process` and `\filament` ending in

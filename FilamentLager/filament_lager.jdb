@@ -7,6 +7,11 @@
 '
 ' Writes next to the document: AtomiFilamentLager.jdsheet and
 ' AtomiFilamentLager.html (pictures inside, no other files needed).
+'
+' stock.csv in the same folder is kept by hand (text editor, UTF-8): the
+' columns "left" (spools still there, 0.5 = half a spool), "slot" (AMS slot,
+' empty when not loaded) and "note". Edit it, run this again, and sheet and
+' page show it. Everything else in it is written again by each run.
 
 IMPORT CELLS
 
@@ -295,6 +300,91 @@ FOR i = 0 TO LEN(order) - 1
     sorted = APPEND(sorted, [rows[order[i]]])
 NEXT i
 
+' ---------------------------------------------------------------- stock
+
+' stock.csv next to the document is kept by hand: what is left of each
+' filament (in spools, 0.5 = half a spool) and the AMS slot it sits in. The
+' order confirmations only say what was bought. A run keeps left, slot and
+' note, adds a row for a new filament and raises "left" by what a new order
+' added; the other columns are written again from the document.
+FUNC IdOf$(row)
+    DIM kind$ = "S"
+    IF INSTR(LCASE$(row{"form"}), "nachf") >= 0 THEN kind$ = "R"
+    IF row{"code"} <> "" THEN RETURN TRIM$(row{"code"}) + "-" + kind$
+    ' no colour code: the product name
+    DIM name$ = row{"line"}
+    IF MaterialRank(row{"material"}) < 4 THEN name$ = row{"material"} + " " + row{"line"}
+    RETURN LCASE$(REPLACE$(TRIM$(name$), " ", "-"))
+ENDFUNC
+
+FUNC Num(t$)
+    RETURN VAL(REPLACE$(TRIM$(t$), ",", "."))
+ENDFUNC
+
+DIM stock_file$ = PATH.JOIN$(here$, "stock.csv")
+DIM stock_head$ = "id;material;line;colour;form;ordered;left;slot;note"
+DIM old_stock AS MAP
+DIM old_text$ = ""
+IF FILE.EXISTS(stock_file$) THEN
+    old_text$ = REPLACE$(TXTREADER$(stock_file$), CHR$(13), "")
+    DIM stock_lines = SPLIT(old_text$, CHR$(10))
+    FOR i = 0 TO LEN(stock_lines) - 1
+        DIM f = SPLIT(stock_lines[i], ";")
+        IF LEN(f) >= 8 AND f[0] <> "id" THEN
+            DIM old_note$ = ""
+            IF LEN(f) > 8 THEN old_note$ = TRIM$(f[8])
+            old_stock{TRIM$(f[0])} = {"ordered": Num(f[5]), "left": Num(f[6]), "slot": TRIM$(f[7]), "note": old_note$, "text": stock_lines[i]}
+        ELSEIF TRIM$(stock_lines[i]) <> "" AND f[0] <> "id" THEN
+            PRINT "stock.csv line " + STR$(i + 1) + " has fewer than 8 columns: " + stock_lines[i]
+            END 2
+        ENDIF
+    NEXT i
+ENDIF
+
+DIM used_ids AS MAP
+DIM slot_ids AS MAP
+DIM new_text$ = stock_head$ + CHR$(10)
+DIM added = 0
+FOR i = 0 TO LEN(sorted) - 1
+    DIM id$ = IdOf$(sorted[i])
+    IF MAP.EXISTS(used_ids, id$) THEN
+        PRINT "two filaments with the same id " + id$
+        END 2
+    ENDIF
+    used_ids{id$} = 1
+    DIM left = sorted[i]{"qty"}
+    DIM slot$ = ""
+    DIM stock_note$ = ""
+    IF MAP.EXISTS(old_stock, id$) THEN
+        DIM was = old_stock{id$}
+        left = was{"left"}
+        ' ordered again since the last run: that much more is there
+        IF sorted[i]{"qty"} > was{"ordered"} THEN left = left + sorted[i]{"qty"} - was{"ordered"}
+        slot$ = was{"slot"}
+        stock_note$ = was{"note"}
+    ELSE
+        added = added + 1
+    ENDIF
+    IF slot$ <> "" THEN
+        IF MAP.EXISTS(slot_ids, slot$) THEN PRINT "AMS slot " + slot$ + " is given to " + slot_ids{slot$} + " and to " + id$
+        slot_ids{slot$} = id$
+    ENDIF
+    sorted[i]{"id"} = id$
+    sorted[i]{"left"} = left
+    sorted[i]{"slot"} = slot$
+    sorted[i]{"note"} = stock_note$
+    new_text$ = new_text$ + id$ + ";" + sorted[i]{"material"} + ";" + sorted[i]{"line"} + ";" + REPLACE$(sorted[i]{"colour"}, ";", ",") + ";" + sorted[i]{"form"} + ";" + STR$(sorted[i]{"qty"}) + ";" + STR$(left) + ";" + slot$ + ";" + stock_note$ + CHR$(10)
+NEXT i
+' a row for something that is in no confirmation stays as it was written
+DIM orphans = 0
+FOR EACH old_id$ IN MAP.KEYS(old_stock)
+    IF NOT MAP.EXISTS(used_ids, old_id$) THEN
+        new_text$ = new_text$ + old_stock{old_id$}{"text"} + CHR$(10)
+        orphans = orphans + 1
+    ENDIF
+NEXT old_id$
+IF new_text$ <> old_text$ THEN TXTWRITER stock_file$, new_text$
+
 ' ---------------------------------------------------------------- sheet
 
 ' The stock as a sheet: a row per filament, sums per material as formulas,
@@ -315,16 +405,24 @@ FOR i = 0 TO LEN(sorted) - 1
     CELLS.SET(s, "E" + row$, r{"form"})
     CELLS.SET_INPUT(s, "F" + row$, STR$(r{"qty"}))
     CELLS.SET(s, "G" + row$, PATH.BASENAME$(r{"img"}))
+    CELLS.SET_INPUT(s, "H" + row$, STR$(r{"left"}))
+    CELLS.SET(s, "I" + row$, r{"slot"})
 NEXT i
+CELLS.SET(s, "H1", "Rest")
+CELLS.SET(s, "I1", "Slot")
 DIM last$ = STR$(LEN(sorted) + 1)
 DIM mats = ["PLA", "PETG", "TPU", "Zubehör"]
 FOR i = 0 TO LEN(mats) - 1
-    CELLS.SET(s, "I" + STR$(i + 2), mats[i])
-    CELLS.SET(s, "J" + STR$(i + 2), "=SUM(IIF(A2:A" + last$ + " = I" + STR$(i + 2) + ", F2:F" + last$ + ", 0))")
+    CELLS.SET(s, "K" + STR$(i + 2), mats[i])
+    CELLS.SET(s, "L" + STR$(i + 2), "=SUM(IIF(A2:A" + last$ + " = K" + STR$(i + 2) + ", F2:F" + last$ + ", 0))")
+    CELLS.SET(s, "M" + STR$(i + 2), "=SUM(IIF(A2:A" + last$ + " = K" + STR$(i + 2) + ", H2:H" + last$ + ", 0))")
 NEXT i
-CELLS.SET(s, "I1", "Summe")
-CELLS.SET(s, "I6", "Spulen gesamt")
-CELLS.SET(s, "J6", "=SUM(J2:J4)")
+CELLS.SET(s, "K1", "Summe")
+CELLS.SET(s, "L1", "Bestellt")
+CELLS.SET(s, "M1", "Rest")
+CELLS.SET(s, "K6", "Spulen gesamt")
+CELLS.SET(s, "L6", "=SUM(L2:L4)")
+CELLS.SET(s, "M6", "=SUM(M2:M4)")
 CELLS.SAVE(s, base$ + ".jdsheet")
 
 ' ---------------------------------------------------------------- page
@@ -351,10 +449,10 @@ h$ = h$ + "td img{width:70px;height:auto;border-radius:6px;display:block}" + nl$
 h$ = h$ + ".dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.2)}" + nl$
 h$ = h$ + "tr.group td{background:var(--bg);font-weight:600;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}" + nl$
 h$ = h$ + ".qty{text-align:center;font-weight:600}.note{color:#c47a00;font-size:12px}td.code{color:var(--dim);font-variant-numeric:tabular-nums}" + nl$
-h$ = h$ + "#none{display:none;padding:16px;color:var(--dim)}" + nl$
+h$ = h$ + "tr.empty td{opacity:.45}.slot{text-align:center}#none{display:none;padding:16px;color:var(--dim)}" + nl$
 h$ = h$ + "@media (max-width:640px){td.code,th.code,td.wt,th.wt{display:none}td img{width:52px}}" + nl$
 h$ = h$ + "</style></head><body>" + nl$
-h$ = h$ + "<h1>Filamentlager</h1><div class=""sub"">" + STR$(LEN(sorted)) + " Sorten aus den Bestellungen in AtomiFilamentLager.docx: " + CELLS.TEXT$(s, "J6") + " Spulen und Nachfüllungen (PLA " + CELLS.TEXT$(s, "J2") + ", PETG " + CELLS.TEXT$(s, "J3") + ", TPU " + CELLS.TEXT$(s, "J4") + ") und " + CELLS.TEXT$(s, "J5") + " leere Spulen. Die Zahl an den Knöpfen ist die der Sorten.</div>" + nl$
+h$ = h$ + "<h1>Filamentlager</h1><div class=""sub"">" + STR$(LEN(sorted)) + " Sorten aus den Bestellungen in AtomiFilamentLager.docx: " + CELLS.TEXT$(s, "L6") + " Spulen und Nachfüllungen bestellt (PLA " + CELLS.TEXT$(s, "L2") + ", PETG " + CELLS.TEXT$(s, "L3") + ", TPU " + CELLS.TEXT$(s, "L4") + ") und " + CELLS.TEXT$(s, "L5") + " leere Spulen, davon laut stock.csv noch " + CELLS.TEXT$(s, "M6") + " da. Die Zahl an den Knöpfen ist die der Sorten.</div>" + nl$
 h$ = h$ + "<div class=""bar"" id=""mats""><span>Art</span><button class=""on"" data-mat=""all"">Alle<b>" + STR$(LEN(sorted)) + "</b></button>"
 FOR i = 0 TO LEN(mats) - 1
     DIM kinds = 0
@@ -366,9 +464,10 @@ FOR i = 0 TO LEN(mats) - 1
 NEXT i
 h$ = h$ + "</div>" + nl$
 h$ = h$ + "<div class=""bar"" id=""lines""><span>Linie</span></div>" + nl$
-h$ = h$ + "<div class=""bar"" id=""sorts""><span>Sortierung</span><button class=""on"" data-sort=""mat"">Art, dann Regenbogen</button><button data-sort=""rainbow"">Regenbogen</button><button data-sort=""name"">Farbe A-Z</button><button data-sort=""qty"">Menge</button></div>" + nl$
+h$ = h$ + "<div class=""bar"" id=""stocks""><span>Bestand</span><button class=""on"" data-stock=""all"">Alle</button><button data-stock=""have"">Vorrätig</button><button data-stock=""ams"">Im AMS</button><button data-stock=""empty"">Leer</button></div>" + nl$
+h$ = h$ + "<div class=""bar"" id=""sorts""><span>Sortierung</span><button class=""on"" data-sort=""mat"">Art, dann Regenbogen</button><button data-sort=""rainbow"">Regenbogen</button><button data-sort=""name"">Farbe A-Z</button><button data-sort=""qty"">Menge</button><button data-sort=""slot"">AMS-Slot</button></div>" + nl$
 h$ = h$ + "<input id=""q"" type=""search"" placeholder=""Suchen: Farbe, Linie, Code, Nachfüllung ..."">" + nl$
-h$ = h$ + "<table id=""t""><thead><tr><th>Bild</th><th>Material</th><th>Linie</th><th>Farbe</th><th class=""code"">Code</th><th>Form</th><th class=""wt"">Gewicht</th><th>Menge</th></tr></thead><tbody>" + nl$
+h$ = h$ + "<table id=""t""><thead><tr><th>Bild</th><th>Material</th><th>Linie</th><th>Farbe</th><th class=""code"">Code</th><th>Form</th><th class=""wt"">Gewicht</th><th>Menge</th><th>Rest</th><th>Slot</th></tr></thead><tbody>" + nl$
 FOR i = 0 TO LEN(sorted) - 1
     DIM r = sorted[i]
     ' how often the filament came up, and how often without a quantity
@@ -377,30 +476,36 @@ FOR i = 0 TO LEN(sorted) - 1
     IF r{"missing"} > 0 THEN notes = APPEND(notes, "ohne Mengenangabe, 1 je Eintrag angenommen")
     DIM note_html$ = ""
     IF LEN(notes) > 0 THEN note_html$ = "<div class=""note"">" + Html$(JOIN(notes, ", ")) + "</div>"
-    h$ = h$ + "<tr data-mat=""" + Html$(r{"material"}) + """ data-line=""" + Html$(r{"line"}) + """ data-mrank=""" + STR$(MaterialRank(r{"material"})) + """ data-rank=""" + STR$(r{"rank"}) + """ data-qty=""" + STR$(r{"qty"}) + """ data-name=""" + Html$(r{"colour"}) + """>"
+    DIM row_class$ = ""
+    IF r{"left"} <= 0 THEN row_class$ = " class=""empty"""
+    h$ = h$ + "<tr" + row_class$ + " data-left=""" + STR$(r{"left"}) + """ data-slot=""" + Html$(r{"slot"}) + """ data-mat=""" + Html$(r{"material"}) + """ data-line=""" + Html$(r{"line"}) + """ data-mrank=""" + STR$(MaterialRank(r{"material"})) + """ data-rank=""" + STR$(r{"rank"}) + """ data-qty=""" + STR$(r{"qty"}) + """ data-name=""" + Html$(r{"colour"}) + """>"
     h$ = h$ + "<td><img alt="""" src=""" + thumb_of{r{"img"}} + """></td>"
     h$ = h$ + "<td>" + Html$(r{"material"}) + "</td><td>" + Html$(r{"line"}) + "</td><td><span class=""dot"" style=""background:" + r{"hex"} + """></span>" + Html$(r{"colour"}) + note_html$ + "</td>"
-    h$ = h$ + "<td class=""code"">" + Html$(r{"code"}) + "</td><td>" + Html$(r{"form"}) + "</td><td class=""wt"">" + Html$(r{"weight"}) + "</td><td class=""qty"">" + STR$(r{"qty"}) + "</td></tr>" + nl$
+    h$ = h$ + "<td class=""code"">" + Html$(r{"code"}) + "</td><td>" + Html$(r{"form"}) + "</td><td class=""wt"">" + Html$(r{"weight"}) + "</td><td class=""qty"">" + STR$(r{"qty"}) + "</td><td class=""qty"">" + STR$(r{"left"}) + "</td><td class=""slot"">" + Html$(r{"slot"}) + "</td></tr>" + nl$
 NEXT i
 h$ = h$ + "</tbody></table><div id=""none"">Nichts gefunden.</div>" + nl$
 h$ = h$ + "<script>" + nl$
 h$ = h$ + "const t=document.getElementById('t'),b=t.tBodies[0],q=document.getElementById('q'),none=document.getElementById('none');" + nl$
-h$ = h$ + "const rows=[...b.rows];let mat='all',line='all',sortBy='mat';" + nl$
+h$ = h$ + "const rows=[...b.rows];let mat='all',line='all',stock='all',sortBy='mat';" + nl$
 ' the line buttons follow the material: only the lines it has, with their counts
 h$ = h$ + "const lines=document.getElementById('lines');" + nl$
 h$ = h$ + "function lineButtons(){const inMat=rows.filter(r=>mat==='all'||r.dataset.mat===mat);const n=new Map();for(const r of inMat)n.set(r.dataset.line,(n.get(r.dataset.line)||0)+1);if(line!=='all'&&!n.has(line))line='all';for(const o of lines.querySelectorAll('button'))o.remove();const add=(v,label,c)=>{const x=document.createElement('button');x.dataset.line=v;x.className=v===line?'on':'';x.textContent=label;const k=document.createElement('b');k.textContent=c;x.appendChild(k);lines.appendChild(x)};add('all','Alle',inMat.length);for(const [v,c] of [...n].sort((p,q)=>q[1]-p[1]||p[0].localeCompare(q[0],'de')))add(v,v,c)}" + nl$
 h$ = h$ + "const num=(r,k)=>parseFloat(r.dataset[k]);" + nl$
-h$ = h$ + "const cmp={mat:(x,y)=>num(x,'mrank')-num(y,'mrank')||num(x,'rank')-num(y,'rank'),rainbow:(x,y)=>num(x,'rank')-num(y,'rank')||num(x,'mrank')-num(y,'mrank'),name:(x,y)=>x.dataset.name.localeCompare(y.dataset.name,'de')||num(x,'mrank')-num(y,'mrank'),qty:(x,y)=>num(y,'qty')-num(x,'qty')||num(x,'mrank')-num(y,'mrank')||num(x,'rank')-num(y,'rank')};" + nl$
-h$ = h$ + "function render(){const s=q.value.toLowerCase();const shown=rows.filter(r=>(mat==='all'||r.dataset.mat===mat)&&(line==='all'||r.dataset.line===line)&&r.textContent.toLowerCase().includes(s)).sort(cmp[sortBy]);b.replaceChildren();let g='';for(const r of shown){if(sortBy==='mat'&&r.dataset.mat!==g){g=r.dataset.mat;const h=b.insertRow();h.className='group';const c=h.insertCell();c.colSpan=8;c.textContent=g}b.appendChild(r)}none.style.display=shown.length?'none':'block'}" + nl$
+h$ = h$ + "const cmp={mat:(x,y)=>num(x,'mrank')-num(y,'mrank')||num(x,'rank')-num(y,'rank'),rainbow:(x,y)=>num(x,'rank')-num(y,'rank')||num(x,'mrank')-num(y,'mrank'),name:(x,y)=>x.dataset.name.localeCompare(y.dataset.name,'de')||num(x,'mrank')-num(y,'mrank'),qty:(x,y)=>num(y,'qty')-num(x,'qty')||num(x,'mrank')-num(y,'mrank')||num(x,'rank')-num(y,'rank'),slot:(x,y)=>(x.dataset.slot===''?1:0)-(y.dataset.slot===''?1:0)||(parseFloat(x.dataset.slot)||0)-(parseFloat(y.dataset.slot)||0)||cmp.mat(x,y)};" + nl$
+h$ = h$ + "const inStock=r=>stock==='all'||(stock==='have'&&num(r,'left')>0)||(stock==='ams'&&r.dataset.slot!=='')||(stock==='empty'&&num(r,'left')<=0);" + nl$
+h$ = h$ + "function render(){const s=q.value.toLowerCase();const shown=rows.filter(r=>(mat==='all'||r.dataset.mat===mat)&&(line==='all'||r.dataset.line===line)&&inStock(r)&&r.textContent.toLowerCase().includes(s)).sort(cmp[sortBy]);b.replaceChildren();let g='';for(const r of shown){if(sortBy==='mat'&&r.dataset.mat!==g){g=r.dataset.mat;const h=b.insertRow();h.className='group';const c=h.insertCell();c.colSpan=10;c.textContent=g}b.appendChild(r)}none.style.display=shown.length?'none':'block'}" + nl$
 h$ = h$ + "function pick(bar,key,set){bar.addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;for(const o of bar.querySelectorAll('button'))o.classList.toggle('on',o===x);set(x.dataset[key]);render()})}" + nl$
-h$ = h$ + "pick(document.getElementById('mats'),'mat',v=>{mat=v;lineButtons()});pick(lines,'line',v=>line=v);pick(document.getElementById('sorts'),'sort',v=>sortBy=v);q.addEventListener('input',render);lineButtons();render();" + nl$
+h$ = h$ + "pick(document.getElementById('mats'),'mat',v=>{mat=v;lineButtons()});pick(lines,'line',v=>line=v);pick(document.getElementById('stocks'),'stock',v=>stock=v);pick(document.getElementById('sorts'),'sort',v=>sortBy=v);q.addEventListener('input',render);lineButtons();render();" + nl$
 h$ = h$ + "</script></body></html>" + nl$
 TXTWRITER base$ + ".html", h$
 
 PRINT LEN(entries); " Einträge im Dokument, "; LEN(sorted); " Sorten"
 FOR i = 0 TO LEN(mats) - 1
-    PRINT "  "; mats[i]; ": "; CELLS.TEXT$(s, "J" + STR$(i + 2))
+    PRINT "  "; mats[i]; ": "; CELLS.TEXT$(s, "L" + STR$(i + 2)); " bestellt, "; CELLS.TEXT$(s, "M" + STR$(i + 2)); " da"
 NEXT i
-PRINT "  gesamt: "; CELLS.TEXT$(s, "J6")
+PRINT "  gesamt: "; CELLS.TEXT$(s, "L6"); " bestellt, "; CELLS.TEXT$(s, "M6"); " da"
+IF added > 0 THEN PRINT "  "; added; " neue Zeilen in stock.csv"
+IF orphans > 0 THEN PRINT "  "; orphans; " Zeilen in stock.csv ohne Bestellung, unverändert gelassen"
+PRINT "-> "; stock_file$
 PRINT "-> "; base$; ".html"
 PRINT "-> "; base$; ".jdsheet"
