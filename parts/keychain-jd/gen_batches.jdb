@@ -1,0 +1,155 @@
+' gen_batches.jdb - writes the SolidCraft batch files that build the keychain
+' test plate: three tags "> jd_" with the voxel gaps gap_lo, gap_mid, gap_hi.
+' Prints the expected volume and bounding box of every stage.
+'
+'   jdBasic parts/keychain-jd/gen_batches.jdb      (from the repo root)
+'
+' The pixel layout is the one of concept B in brand/jdbasic/logos.jdb.
+
+DIM OUT$ = "parts/keychain-jd/build/"
+MKDIR OUT$
+
+' default values, for the expected numbers only; the model uses the names
+DIM P = 3.2
+DIM GAP_STEP = 0.4
+DIM VGAP = 1.2
+DIM VH = 1.6
+DIM TT = 3.2
+DIM MARGIN = 3.0
+DIM TR = 4.0
+DIM EYE_D = 4.5
+DIM EYE_W = 2.5
+DIM CHAMF = 0.4
+DIM SPACING = 8.0
+DIM MARK_D = 1.5
+DIM MARK_DEPTH = 0.4
+DIM PI = 3.14159265358979
+
+' the pixels, as [row, col] on a 16 x 8 grid
+DIM PROMPT_PIX = [[2, 0], [3, 1], [4, 2], [5, 1], [6, 0]]
+DIM LETTER_PIX = []
+DIM J_ROWS = ["..#", "...", ".##", "..#", "..#", "..#", "#.#", "###"]
+DIM D_ROWS = ["...#", "...#", ".###", "#..#", "#..#", "#..#", ".###", "...."]
+DIM r = 0
+DIM c = 0
+FOR r = 0 TO 7
+    FOR c = 0 TO 2
+        IF MID$(J_ROWS[r], c, 1) = "#" THEN PUSH(LETTER_PIX, [r, 4 + c])
+    NEXT c
+    FOR c = 0 TO 3
+        IF MID$(D_ROWS[r], c, 1) = "#" THEN PUSH(LETTER_PIX, [r, 8 + c])
+    NEXT c
+NEXT r
+PRINT "letter voxels "; LEN(LETTER_PIX); ", prompt voxels "; LEN(PROMPT_PIX)
+
+FUNC Cmd(id$, params)
+    RETURN {"command": id$, "params": params}
+ENDFUNC
+
+FUNC Num$(v)
+    RETURN STR$(ROUND(v * 10000) / 10000)
+ENDFUNC
+
+' ── stage 0: parameters ────────────────────────────────────────
+DIM cmds = []
+FUNC Par(name$, expr$, comment$)
+    RETURN Cmd("parameters.add", {"name": name$, "expression": expr$, "comment": comment$})
+ENDFUNC
+PUSH(cmds, Par("vox_pitch", "3.2 mm", "distance from one voxel to the next, 2.4 - 4.0"))
+PUSH(cmds, Par("vox_gap", "1.2 mm", "gap between neighbouring voxels, 0.8 - 1.6; voxel size is vox_pitch - gap"))
+PUSH(cmds, Par("vox_h", "1.6 mm", "height of the voxels above the tag, 0.8 - 2.4"))
+PUSH(cmds, Par("tag_t", "3.2 mm", "tag thickness, 2.4 - 4.0"))
+PUSH(cmds, Par("tag_margin", "3.0 mm", "tag edge to the outer voxels, 2.0 - 5.0"))
+PUSH(cmds, Par("tag_r", "4.0 mm", "corner radius of the tag outline, 1.0 - 8.0"))
+PUSH(cmds, Par("eye_d", "4.5 mm", "eyelet hole diameter, 3.5 - 6.0"))
+PUSH(cmds, Par("eye_wall", "2.5 mm", "wall around the eyelet hole, 2.0 - 4.0"))
+PUSH(cmds, Par("chamfer_bottom", "0.4 mm", "bottom edge chamfer against elephant foot, 0.2 - 0.6"))
+PUSH(cmds, Par("test_gap_step", "0.4 mm", "test plate: gap difference between the three tags, 0 - 0.4"))
+PUSH(cmds, Par("tag_spacing", "8 mm", "test plate: space between the tags, 5 - 30"))
+PUSH(cmds, Par("mark_d", "1.5 mm", "test plate: variant dots in the tag bottom, diameter, 1.0 - 2.0"))
+PUSH(cmds, Par("mark_depth", "0.4 mm", "test plate: variant dots, depth, 0.2 - 0.6"))
+PUSH(cmds, Par("gap_lo", "vox_gap - test_gap_step", "gap of the tag with one dot"))
+PUSH(cmds, Par("gap_mid", "vox_gap", "gap of the tag with two dots"))
+PUSH(cmds, Par("gap_hi", "vox_gap + test_gap_step", "gap of the tag with three dots"))
+TXTWRITER OUT$ + "stage0_params.json", JSON.STRINGIFY$({"commands": cmds})
+
+' ── one tag: base, then voxels ─────────────────────────────────
+DIM TAGS = ["lo", "mid", "hi"]
+DIM total_vol = 0
+DIM k = 0
+FOR k = 0 TO 2
+    DIM t$ = TAGS[k]
+    DIM gname$ = "gap_" + t$
+    DIM G = VGAP + (k - 1) * GAP_STEP
+    DIM yexpr$ = "(" + STR$(k - 1) + ") * (8 * vox_pitch - vox_gap + 2 * tag_margin + tag_spacing)"
+    DIM Y = (k - 1) * (8 * P - VGAP + 2 * MARGIN + SPACING)
+    DIM wl = 16 * P - G
+    DIM hl = 8 * P - G
+    DIM L = wl + 2 * MARGIN + 2 * EYE_W + EYE_D
+    DIM W = hl + 2 * MARGIN
+    DIM cx = -(EYE_W + EYE_D / 2)
+    DIM left = cx - L / 2
+    DIM right = cx + L / 2
+    DIM xe = -wl / 2 - MARGIN - EYE_W - EYE_D / 2
+
+    ' base
+    cmds = []
+    DIM tagname$ = "Tag_" + t$
+    DIM lexpr$ = "16 * vox_pitch - " + gname$ + " + 2 * tag_margin + 2 * eye_wall + eye_d"
+    DIM wexpr$ = "8 * vox_pitch - " + gname$ + " + 2 * tag_margin"
+    PUSH(cmds, Cmd("solid.box", {"length": lexpr$, "width": wexpr$, "height": "tag_t", "center": ["-(eye_wall + eye_d / 2)", yexpr$, "tag_t / 2"], "operation": "new", "body_name": tagname$, "name": tagname$}))
+    PUSH(cmds, Cmd("solid.fillet", {"edges": [[left, Y - W / 2, TT / 2], [left, Y + W / 2, TT / 2], [right, Y - W / 2, TT / 2], [right, Y + W / 2, TT / 2]], "radius": "tag_r", "name": tagname$ + "_corners"}))
+    PUSH(cmds, Cmd("solid.chamfer", {"edges": [[cx, Y - W / 2, 0]], "distance": "chamfer_bottom", "name": tagname$ + "_chamfer"}))
+    DIM xeexpr$ = "-(16 * vox_pitch - " + gname$ + ") / 2 - tag_margin - eye_wall - eye_d / 2"
+    PUSH(cmds, Cmd("solid.cylinder", {"diameter": "eye_d", "height": "tag_t + 2", "base": [xeexpr$, yexpr$, "-1"], "operation": "cut", "targets": [tagname$], "name": tagname$ + "_eyelet"}))
+    DIM m = 0
+    FOR m = 0 TO k
+        DIM mxexpr$ = "(16 * vox_pitch - " + gname$ + ") / 2 - " + STR$(m) + " * 3 * mark_d"
+        PUSH(cmds, Cmd("solid.cylinder", {"diameter": "mark_d", "height": "mark_depth + 1", "base": [mxexpr$, yexpr$, "-1"], "operation": "cut", "targets": [tagname$], "name": tagname$ + "_mark" + STR$(m + 1)}))
+    NEXT m
+    TXTWRITER OUT$ + "stage" + STR$(k + 1) + "a_" + t$ + "_base.json", JSON.STRINGIFY$({"commands": cmds})
+
+    DIM perim = 2 * (L + W) - 8 * TR + 2 * PI * TR
+    DIM vtag = L * W * TT - 4 * TR * TR * (1 - PI / 4) * TT - PI * EYE_D * EYE_D / 4 * TT - 0.5 * CHAMF * CHAMF * perim - (k + 1) * PI * MARK_D * MARK_D / 4 * MARK_DEPTH
+    total_vol = total_vol + vtag
+    PRINT t$; " base: volume "; Num$(vtag); "  total "; Num$(total_vol); "  bbox x "; Num$(left); " .. "; Num$(right); "  y "; Num$(Y - W / 2); " .. "; Num$(Y + W / 2); "  z 0 .. "; Num$(TT)
+
+    ' voxels
+    cmds = []
+    DIM sexpr$ = "vox_pitch - " + gname$
+    DIM zexpr$ = "tag_t + vox_h / 2"
+    DIM group = 0
+    FOR group = 0 TO 1
+        DIM pix = LETTER_PIX
+        DIM body$ = "Letters_" + t$
+        IF group = 1 THEN
+            pix = PROMPT_PIX
+            body$ = "Prompt_" + t$
+        ENDIF
+        DIM tools = []
+        DIM i = 0
+        FOR i = 0 TO LEN(pix) - 1
+            DIM rc = pix[i]
+            DIM vname$ = body$ + "_r" + STR$(rc[0]) + "c" + STR$(rc[1])
+            IF i = 0 THEN vname$ = body$
+            DIM vx$ = "vox_pitch * " + Num$(rc[1] - 7.5)
+            DIM vy$ = yexpr$ + " + vox_pitch * " + Num$(3.5 - rc[0])
+            PUSH(cmds, Cmd("solid.box", {"length": sexpr$, "width": sexpr$, "height": "vox_h", "center": [vx$, vy$, zexpr$], "operation": "new", "body_name": vname$, "name": vname$}))
+            IF i > 0 THEN PUSH(tools, vname$)
+        NEXT i
+        IF group = 1 THEN
+            ' the cursor bar, columns 13 to 15 of row 6
+            DIM cname$ = body$ + "_cursor"
+            PUSH(cmds, Cmd("solid.box", {"length": "3 * vox_pitch - " + gname$, "width": sexpr$, "height": "vox_h", "center": ["vox_pitch * 6.5", yexpr$ + " + vox_pitch * -2.5", zexpr$], "operation": "new", "body_name": cname$, "name": cname$}))
+            PUSH(tools, cname$)
+        ENDIF
+        PUSH(cmds, Cmd("solid.combine", {"target": body$, "tools": tools, "operation": "join", "touching": "one_body", "name": body$ + "_join"}))
+    NEXT group
+    TXTWRITER OUT$ + "stage" + STR$(k + 1) + "b_" + t$ + "_voxels.json", JSON.STRINGIFY$({"commands": cmds})
+
+    DIM s = P - G
+    DIM vvox = (LEN(LETTER_PIX) + LEN(PROMPT_PIX)) * s * s * VH + (3 * P - G) * s * VH
+    total_vol = total_vol + vvox
+    PRINT t$; " voxels: volume "; Num$(vvox); "  total "; Num$(total_vol); "  top z "; Num$(TT + VH)
+NEXT k
+PRINT "batches in "; OUT$
