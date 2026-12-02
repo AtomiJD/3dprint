@@ -1,0 +1,192 @@
+' logos.jdb - three logo proposals for jdBasic, drawn for 3D printed merchandise.
+'
+' Every mark is filled outlines only: no strokes, no fonts, so the shapes can be
+' extruded as they are (relief, keychain, coaster, magnet). Colours are flat
+' regions, one filament per colour. Each concept is written as SVG and PNG,
+' plus one overview sheet.
+'
+'   jdBasic brand/jdbasic/logos.jdb      (from the repo root)
+'
+' Design rule for print: at the smallest intended size (keychain, 40 mm wide)
+' no stroke or gap is below 1.2 mm (three 0.4 mm lines); the voxel gaps of
+' concept B need 50 mm or more.
+
+IMPORT SVG
+
+' brand colours: the phosphor terminal theme of jdbasic.org (/theme.css, /theme.js)
+DIM BLACK$ = "#0a0e0c"      ' page background, gray 900
+DIM PANEL$ = "#0e1812"      ' gray 800
+DIM MOSS$ = "#244430"       ' gray 700
+DIM GREEN$ = "#00ff41"      ' phosphor green, teal 400
+DIM GREEN_DARK$ = "#00b32d" ' teal 600
+DIM GREEN_LIGHT$ = "#9bffb5" ' teal 200
+DIM GLOW$ = "#d6ffe2"       ' light text, gray 300
+' the darker, old CRT greens of the same theme, used by concept B
+DIM CRT$ = "#00b32d"        ' teal 600, letter fronts
+DIM CRT_TOP$ = "#00d936"    ' teal 500, lit tops
+DIM CRT_SIDE$ = "#244430"   ' gray 700, shaded sides
+DIM CRT_TEXT$ = "#8bbf99"   ' gray 400, body text: prompt and cursor
+DIM CRT_TEXT_SIDE$ = "#436b4f" ' gray 600
+
+DIM OUT$ = "brand/jdbasic/"
+
+' ── letters in a 40 x 40 box, stroke width 8 ───────────────────
+
+' the j: square dot, stem and a hook to the left
+FUNC JPATH$()
+    DIM d$ = "M 16 2 H 24 V 9 H 16 Z "
+    d$ = d$ + "M 16 13 H 24 V 28 A 10 10 0 0 1 14 38 H 8 V 30 H 14 A 2 2 0 0 0 16 28 Z"
+    RETURN d$
+ENDFUNC
+
+' the d: ring bowl and a stem reaching up
+FUNC DPATH$()
+    DIM d$ = "M 25 3 H 32 V 36 H 25 Z "
+    ' outer ring clockwise like the stem, hole counter-clockwise: nonzero fill
+    d$ = d$ + "M 9 25 A 11 11 0 1 1 31 25 A 11 11 0 1 1 9 25 Z "
+    d$ = d$ + "M 16 25 A 4 4 0 1 0 24 25 A 4 4 0 1 0 16 25 Z"
+    RETURN d$
+ENDFUNC
+
+SUB LETTERS(doc, tx, ty, s, jfill$, dfill$, dx)
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(tx, ty) + " " + SVG.SCALE$(s)})
+    SVG.ADDPATH(doc, JPATH$(), {"fill": jfill$})
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(dx, 0)})
+    SVG.ADDPATH(doc, DPATH$(), {"fill": dfill$})
+    SVG.ENDGROUP(doc)
+    SVG.ENDGROUP(doc)
+ENDSUB
+
+' ── A: Prompt tile ─────────────────────────────────────────────
+' A rounded black tile, a green prompt chevron and "jd" in light green:
+' the start of every BASIC session. Two colours.
+
+SUB CONCEPT_A(doc, ox, oy)
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(ox, oy)})
+    SVG.ADDRECT(doc, 0, 0, 100, 100, {"rx": 20, "fill": BLACK$})
+    SVG.ADDPOLYGON(doc, [12, 22, 38, 22, 12, 28], [36, 36, 50, 64, 64, 50], {"fill": GREEN$})
+    LETTERS(doc, 33, 27, 1.1, GLOW$, GLOW$, 21.5)
+    SVG.ENDGROUP(doc)
+ENDSUB
+
+' ── B: Voxel word ──────────────────────────────────────────────
+' "> jdBasic_" in a chunky 8 row pixel font (rows 0-1 ascender, 2-6 x-height,
+' 7 descender): the BASIC prompt, the name, the cursor. Every pixel is a small
+' separate voxel with a lit top and a shaded side, in the darker CRT greens.
+' Printed, each voxel is its own raised cube on the black base; the shading
+' then comes from the real cubes, so black base, green letters and the muted
+' green of prompt and cursor are enough.
+
+DIM PIX_PROMPT = ["...", "...", "#..", ".#.", "..#", ".#.", "#..", "..."]
+DIM PIX_J = ["..#", "...", ".##", "..#", "..#", "..#", "#.#", "###"]
+DIM PIX_D = ["...#", "...#", ".###", "#..#", "#..#", "#..#", ".###", "...."]
+DIM PIX_BB = ["###.", "#..#", "#..#", "###.", "#..#", "#..#", "###.", "...."]
+DIM PIX_A = ["....", "....", "###.", "...#", ".###", "#..#", ".###", "...."]
+DIM PIX_S = ["....", "....", ".###", "#...", ".##.", "...#", "###.", "...."]
+DIM PIX_I = [".#", "..", "##", ".#", ".#", ".#", ".#", ".."]
+DIM PIX_C = ["....", "....", ".###", "#...", "#...", "#...", ".###", "...."]
+
+' the word as glyphs and their start columns, one empty column between them
+DIM WORD_GLYPHS = [PIX_J, PIX_D, PIX_BB, PIX_A, PIX_S, PIX_I, PIX_C]
+DIM WORD_COLS = [4, 8, 13, 18, 23, 28, 31]
+DIM CURSOR_COL = 36
+DIM B_PX = 7.5        ' voxel pitch
+DIM B_GAP = 2.2       ' gap between voxels, also their visible depth
+DIM B_MARGIN = 12
+DIM B_W = 2 * B_MARGIN + (CURSOR_COL + 3) * B_PX
+DIM B_H = 100
+
+' one block: front w by h at (x, y), extruded by dep up and right
+SUB BLOCK(doc, x, y, w, h, dep, front$, top$, side$)
+    SVG.ADDPOLYGON(doc, [x, x + dep, x + w + dep, x + w], [y, y - dep, y - dep, y], {"fill": top$})
+    SVG.ADDPOLYGON(doc, [x + w, x + w + dep, x + w + dep, x + w], [y, y - dep, y + h - dep, y + h], {"fill": side$})
+    SVG.ADDRECT(doc, x, y, w, h, {"fill": front$})
+ENDSUB
+
+' one voxel: a cube with front square s
+SUB VOXEL(doc, x, y, s, dep, front$, top$, side$)
+    BLOCK(doc, x, y, s, s, dep, front$, top$, side$)
+ENDSUB
+
+SUB VOXELS(doc, rows, col0, px, gap, ox, oy, front$, top$, side$)
+    DIM r = 0
+    DIM c = 0
+    ' bottom row first and right to left, so nearer voxels are drawn last
+    FOR r = LEN(rows) - 1 TO 0 STEP -1
+        DIM row$ = rows[r]
+        FOR c = LEN(row$) - 1 TO 0 STEP -1
+            IF MID$(row$, c, 1) = "#" THEN
+                VOXEL(doc, ox + (col0 + c) * px, oy + r * px, px - gap, gap * 0.8, front$, top$, side$)
+            ENDIF
+        NEXT c
+    NEXT r
+ENDSUB
+
+SUB CONCEPT_B(doc, ox, oy)
+    DIM px = B_PX
+    DIM gap = B_GAP
+    DIM x0 = B_MARGIN
+    DIM y0 = (B_H - 8 * px) / 2 + 1
+    DIM g = 0
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(ox, oy)})
+    SVG.ADDRECT(doc, 0, 0, B_W, B_H, {"rx": 14, "fill": BLACK$})
+    VOXELS(doc, PIX_PROMPT, 0, px, gap, x0, y0, CRT_TEXT$, GLOW$, CRT_TEXT_SIDE$)
+    FOR g = 0 TO LEN(WORD_GLYPHS) - 1
+        VOXELS(doc, WORD_GLYPHS[g], WORD_COLS[g], px, gap, x0, y0, CRT$, CRT_TOP$, CRT_SIDE$)
+    NEXT g
+    ' the cursor is one solid block three voxels wide, so it reads as "_" not "..."
+    BLOCK(doc, x0 + CURSOR_COL * px, y0 + 6 * px, 3 * px - gap, px - gap, gap * 0.8, CRT_TEXT$, GLOW$, CRT_TEXT_SIDE$)
+    SVG.ENDGROUP(doc)
+ENDSUB
+
+' ── C: Iso cube ────────────────────────────────────────────────
+' An isometric cube: j on the left face, d on the right, a green top. Arrays
+' and vectors are what jdBasic is built on, and a cube is what a printer
+' makes. Prints flat as a three colour inlay, or as a real cube with the
+' letters on two faces.
+
+SUB CONCEPT_C(doc, ox, oy)
+    DIM k = 0.8660254
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(ox, oy)})
+    ' faces of a cube with edge 40, centre (60, 50)
+    SVG.ADDPOLYGON(doc, [60, 94.64, 60, 25.36], [10, 30, 50, 30], {"fill": GREEN$})
+    SVG.ADDPOLYGON(doc, [25.36, 60, 60, 25.36], [30, 50, 90, 70], {"fill": PANEL$})
+    SVG.ADDPOLYGON(doc, [60, 94.64, 94.64, 60], [50, 30, 70, 90], {"fill": MOSS$})
+    ' j on the left face, moved to the middle of its face
+    SVG.GROUP(doc, {"transform": "matrix(" + STR$(k) + " 0.5 0 1 25.36 30) translate(4 0)"})
+    SVG.ADDPATH(doc, JPATH$(), {"fill": GLOW$})
+    SVG.ENDGROUP(doc)
+    ' d on the right face
+    SVG.GROUP(doc, {"transform": "matrix(" + STR$(k) + " -0.5 0 1 60 50)"})
+    SVG.ADDPATH(doc, DPATH$(), {"fill": GLOW$})
+    SVG.ENDGROUP(doc)
+    SVG.ENDGROUP(doc)
+ENDSUB
+
+' ── files ──────────────────────────────────────────────────────
+
+DIM a = SVG.NEW(100, 100)
+CONCEPT_A(a, 0, 0)
+SVG.WRITEFILE(a, OUT$ + "logo_a_prompt.svg")
+SVG.WRITEPNG(a, OUT$ + "logo_a_prompt.png", {"scale": 6, "background": "none"})
+
+DIM b = SVG.NEW(B_W, B_H)
+CONCEPT_B(b, 0, 0)
+SVG.WRITEFILE(b, OUT$ + "logo_b_voxel.svg")
+SVG.WRITEPNG(b, OUT$ + "logo_b_voxel.png", {"scale": 6, "background": "none"})
+
+DIM c = SVG.NEW(120, 100)
+CONCEPT_C(c, 0, 0)
+SVG.WRITEFILE(c, OUT$ + "logo_c_cube.svg")
+SVG.WRITEPNG(c, OUT$ + "logo_c_cube.png", {"scale": 6, "background": "none"})
+
+' overview sheet on white: A and C on top, the wide B below
+DIM s = SVG.NEW(B_W + 40, 245)
+SVG.ADDRECT(s, 0, 0, B_W + 40, 245, {"fill": "#ffffff"})
+CONCEPT_A(s, 20, 15)
+CONCEPT_B(s, 20, 130)
+CONCEPT_C(s, 145, 15)
+SVG.WRITEFILE(s, OUT$ + "logos_overview.svg")
+SVG.WRITEPNG(s, OUT$ + "logos_overview.png", {"scale": 4})
+
+PRINT "written: logo_a_prompt, logo_b_voxel, logo_c_cube, logos_overview (.svg and .png)"
