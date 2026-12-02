@@ -3,6 +3,9 @@
 Ticket: 3dprint #1323
 Status: agreed 2026-12-02
 
+Changed with Atomi 2026-12-02: tag length 66.0 -> 65.5 mm, as the brief's own
+parameters give it; variant dots and the test plate parameters added.
+
 ## Function
 
 A keychain tag with the jdBasic voxel logo "> jd_" (concept B from
@@ -52,11 +55,16 @@ sun in a car. No heat load beyond that; PLA is fine for a test piece.
 | eye_d | 4.5 | 3.5 - 6.0 | eyelet hole diameter |
 | eye_wall | 2.5 | 2.0 - 4.0 | wall around the eyelet hole |
 | chamfer_bottom | 0.4 | 0.2 - 0.6 | bottom edge chamfer against elephant foot |
+| test_gap_step | 0.4 | 0 - 0.4 | test plate: gap difference between the three tags |
+| tag_spacing | 8 | 5 - 30 | test plate: space between the tags |
+| mark_d | 1.5 | 1.0 - 2.0 | test plate: variant dots in the tag bottom, diameter |
+| mark_depth | 0.4 | 0.2 - 0.6 | test plate: variant dots, depth |
 
-The test plate carries three tags with `vox_gap` 0.8, 1.2 and 1.6, everything
-else equal. Logo area at the defaults: 16 x 3.2 - 1.2 = 50.0 mm by
-8 x 3.2 - 1.2 = 24.4 mm; the tag about 66 x 30.4 mm with the eyelet on the
-left.
+The test plate carries three tags with `vox_gap` 0.8, 1.2 and 1.6
+(`gap_lo`, `gap_mid`, `gap_hi`), everything else equal, marked by 1, 2 and 3
+dots in the tag bottom. Logo area at the defaults: 16 x 3.2 - 1.2 = 50.0 mm by
+8 x 3.2 - 1.2 = 24.4 mm. Tag length is logo + 2 x tag_margin + 2 x eye_wall +
+eye_d = 65.5 mm, width logo + 2 x tag_margin = 30.4 mm, eyelet on the left.
 
 ## Assumptions
 
@@ -70,7 +78,7 @@ left.
 
 | Check | Target | Tolerance |
 |---|---|---|
-| tag outline | 66.0 x 30.4 mm | +- 0.2 |
+| tag outline, mid tag (2 dots) | 65.5 x 30.4 mm | +- 0.2 |
 | tag thickness, voxel height | 3.2 mm, 1.6 mm | +- 0.1 |
 | voxel size, per variant | vox_pitch - vox_gap | +- 0.15 |
 | gaps | open down to the tag surface, no strings or bridges | visual, all 30 voxels and the cursor bar |
