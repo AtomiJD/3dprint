@@ -1,0 +1,381 @@
+' galleon.jdb - three versions of the mini galleon (concept B, picked by
+' Atomi 2026-12-03). The cannon stands on a deck, no gunport. Cannon, chest
+' and anchor are separate parts made later; here they only show the room
+' they need. A small winch on the bow takes the anchor string.
+' 1 unit = 1 mm, side view (bow to the right) and top view per version.
+'
+'   D:\usr\dev\cc\build\jdBasic.exe parts/pirate-ship/concepts/galleon.jdb
+'
+' Colours are filaments from FilamentLager/stock.csv; slots go in the brief.
+
+IMPORT SVG
+
+DIM OUT$ = "parts/pirate-ship/concepts/"
+
+DIM KAKAO$ = "#5b3a29"     ' PLA Basic Kakaobraun
+DIM BROWN$ = "#8b5a2b"     ' PLA Basic Braun
+DIM GOLD$ = "#d4af37"      ' PLA Silk+ Gold
+DIM YELLOW$ = "#f6c344"    ' PLA Basic Sonnenblumen-Gelb
+DIM ORANGE$ = "#ff9016"    ' PLA Basic Kuerbis-Orange
+DIM GREEN$ = "#00ae42"     ' PLA Basic Bambusgruen
+DIM BLACK$ = "#1c1c1c"     ' PLA Basic Schwarz
+DIM LGREY$ = "#d6d6d2"     ' PLA Basic Hellgrau
+DIM GREY$ = "#8e9089"      ' PLA Basic Grau
+DIM NAVY$ = "#24324f"      ' PLA Matte Marineblau
+DIM PINK$ = "#f4a6c6"      ' PLA Basic Pink
+DIM TURQ$ = "#00b1b7"      ' PLA Basic Tuerkis
+
+DIM INK$ = "#2b2b2b"
+DIM BUNNY$ = "#d9cfc4"
+DIM XRAY$ = "#3a6ea5"
+DIM LATER$ = "#b04a8c"     ' outline of the parts made later
+DIM PAPER$ = "#ffffff"
+
+DIM PANEL_W = 400
+DIM SIDE_BASE = 310
+DIM TOP_MID = 415
+DIM NOTE_Y = 520
+DIM PANEL_H = 610
+
+FUNC Fill(f$)
+    RETURN {"fill": f$, "stroke": INK$, "stroke-width": 1.2, "stroke-linejoin": "round"}
+ENDFUNC
+
+FUNC Later(f$)
+    RETURN {"fill": f$, "fill-opacity": 0.55, "stroke": LATER$, "stroke-width": 1.4, "stroke-linejoin": "round"}
+ENDFUNC
+
+FUNC Stroke(c$, w)
+    RETURN {"fill": "none", "stroke": c$, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round"}
+ENDFUNC
+
+FUNC Xray()
+    RETURN {"fill": "none", "stroke": XRAY$, "stroke-width": 1.2, "stroke-opacity": 0.8}
+ENDFUNC
+
+FUNC P$(x, y)
+    RETURN STR$(x) + " " + STR$(y)
+ENDFUNC
+
+SUB Txt(doc, x, y, s$, size, c$)
+    SVG.ADDTEXT(doc, x, y, s$, {"font-size": size, "fill": c$, "font-family": "monospace"})
+ENDSUB
+
+' ── shared elements; side views use y = -z ─────────────────────
+
+SUB BunnySide(doc, c, f)
+    DIM a = Fill(BUNNY$)
+    SVG.GROUP(doc, {"transform": SVG.ROTATE$(-12, c + 12, -(f + 152))})
+    SVG.ADDELLIPSE(doc, c + 12, -(f + 152), 9, 27, a)
+    SVG.ENDGROUP(doc)
+    SVG.GROUP(doc, {"transform": SVG.ROTATE$(14, c + 30, -(f + 150))})
+    SVG.ADDELLIPSE(doc, c + 30, -(f + 150), 9, 26, a)
+    SVG.ENDGROUP(doc)
+    SVG.ADDELLIPSE(doc, c, -(f + 50), 48, 50, a)
+    SVG.ADDCIRCLE(doc, c + 20, -(f + 118), 30, a)
+    SVG.ADDLINE(doc, c - 4, -(f + 132), c + 48, -(f + 116), Stroke(BLACK$, 2))
+    SVG.ADDCIRCLE(doc, c + 38, -(f + 122), 6, {"fill": BLACK$})
+    SVG.ADDCIRCLE(doc, c + 49, -(f + 113), 3, {"fill": PINK$})
+ENDSUB
+
+SUB BunnyTop(doc, c, y)
+    SVG.ADDRECT(doc, c - 50, y - 50, 100, 100, {"fill": "none", "stroke": XRAY$, "stroke-width": 1, "stroke-opacity": 0.6})
+    DIM a = Fill(BUNNY$)
+    SVG.ADDCIRCLE(doc, c - 6, y, 46, a)
+    SVG.ADDCIRCLE(doc, c + 22, y, 28, a)
+    SVG.ADDELLIPSE(doc, c + 14, y - 10, 22, 7, a)
+    SVG.ADDELLIPSE(doc, c + 14, y + 10, 22, 7, a)
+ENDSUB
+
+' cannon (made later): rear end at x on deck z = f, muzzle to +x
+SUB CannonSide(doc, x, f)
+    SVG.ADDRECT(doc, x, -(f + 26), 46, 18, Later(BROWN$))
+    SVG.ADDPOLYGON(doc, [x - 4, x + 62, x + 62, x - 4], [-(f + 24), -(f + 29), -(f + 43), -(f + 48)], Later(BLACK$))
+    SVG.ADDCIRCLE(doc, x - 6, -(f + 36), 6, Later(BLACK$))
+    SVG.ADDCIRCLE(doc, x + 10, -(f + 9), 9, Later(KAKAO$))
+    SVG.ADDCIRCLE(doc, x + 36, -(f + 9), 9, Later(KAKAO$))
+ENDSUB
+
+' the same cannon pointing aft (-x), rear end at x
+SUB CannonSideAft(doc, x, f)
+    SVG.GROUP(doc, {"transform": "translate(" + P$(2 * x, 0) + ") scale(-1 1)"})
+    CannonSide(doc, x, f)
+    SVG.ENDGROUP(doc)
+ENDSUB
+
+SUB CannonTop(doc, x, y, ang)
+    SVG.GROUP(doc, {"transform": SVG.ROTATE$(ang, x, y)})
+    SVG.ADDRECT(doc, x, y - 15, 46, 30, Later(BROWN$))
+    SVG.ADDPOLYGON(doc, [x - 4, x + 62, x + 62, x - 4], [y - 12, y - 7, y + 7, y + 12], Later(BLACK$))
+    SVG.ADDCIRCLE(doc, x - 6, y, 6, Later(BLACK$))
+    SVG.ENDGROUP(doc)
+ENDSUB
+
+' chest (made later) from the side, x .. x + w on z = f
+SUB ChestSide(doc, x, f, w)
+    SVG.ADDRECT(doc, x, -(f + 28), w, 28, Later(KAKAO$))
+    SVG.ADDPATH(doc, "M " + P$(x, -(f + 28)) + " Q " + P$(x + w / 2, -(f + 50)) + " " + P$(x + w, -(f + 28)) + " Z", Later(KAKAO$))
+    SVG.ADDRECT(doc, x + 6, -(f + 40), 5, 40, Later(GOLD$))
+    SVG.ADDRECT(doc, x + w - 11, -(f + 40), 5, 40, Later(GOLD$))
+ENDSUB
+
+SUB ChestTop(doc, cx, cy, w, d)
+    SVG.ADDRECT(doc, cx - w / 2, cy - d / 2, w, d, Later(KAKAO$))
+    SVG.ADDRECT(doc, cx - w / 2 + 6, cy - d / 2, 5, d, Later(GOLD$))
+    SVG.ADDRECT(doc, cx + w / 2 - 11, cy - d / 2, 5, d, Later(GOLD$))
+ENDSUB
+
+' anchor winch, part of the ship: two cheeks, a drum with the string, a
+' crank. Side view, centre of the drum at x, standing on z = f. 36 x 30 x 30.
+SUB WinchSide(doc, x, f)
+    SVG.ADDPOLYGON(doc, [x - 13, x + 13, x + 6, x - 6], [-f, -f, -(f + 30), -(f + 30)], Fill(KAKAO$))
+    SVG.ADDCIRCLE(doc, x, -(f + 20), 9, Fill(BROWN$))
+    SVG.ADDCIRCLE(doc, x, -(f + 20), 6, Fill(YELLOW$))
+    SVG.ADDCIRCLE(doc, x, -(f + 20), 2, Fill(KAKAO$))
+    SVG.ADDLINE(doc, x, -(f + 20), x - 12, -(f + 32), Stroke(GOLD$, 3))
+    SVG.ADDCIRCLE(doc, x - 12, -(f + 32), 3, Fill(GOLD$))
+ENDSUB
+
+' winch from above, drum across the ship, centre (x, y)
+SUB WinchTop(doc, x, y)
+    SVG.ADDRECT(doc, x - 9, y - 18, 18, 6, Fill(KAKAO$))
+    SVG.ADDRECT(doc, x - 9, y + 12, 18, 6, Fill(KAKAO$))
+    SVG.ADDRECT(doc, x - 8, y - 12, 16, 24, Fill(YELLOW$))
+    SVG.ADDRECT(doc, x - 2, y - 26, 4, 8, Fill(GOLD$))
+ENDSUB
+
+' the string from the winch drum over the bow eye, hanging down
+SUB AnchorString(doc, wx, wz, ex, ez)
+    DIM i = 0
+    DIM n = 10
+    FOR i = 0 TO n
+        SVG.ADDCIRCLE(doc, wx + (ex - wx) * i / n, -(wz + (ez - wz) * i / n), 0.9, {"fill": INK$})
+    NEXT i
+    FOR i = 1 TO 8
+        SVG.ADDCIRCLE(doc, ex + 3 + i * 1.5, -(ez - i * 6), 0.9, {"fill": INK$})
+    NEXT i
+    SVG.ADDCIRCLE(doc, ex, -ez, 4, {"fill": PAPER$, "stroke": INK$, "stroke-width": 1.2})
+ENDSUB
+
+SUB Flag(doc, x, y, w, h)
+    DIM p$ = "M " + P$(x, y) + " L " + P$(x + w, y + 2)
+    p$ = p$ + " Q " + P$(x + w - 5, y + h / 2) + " " + P$(x + w, y + h - 2)
+    p$ = p$ + " L " + P$(x, y + h) + " Z"
+    SVG.ADDPATH(doc, p$, Fill(BLACK$))
+    DIM cx = x + w / 2 - 2
+    DIM cy = y + h / 2 - 3
+    DIM s = h / 32
+    SVG.ADDLINE(doc, cx - 9 * s, cy + 12 * s, cx + 9 * s, cy - 2 * s, Stroke(ORANGE$, 3 * s))
+    SVG.ADDLINE(doc, cx + 9 * s, cy + 12 * s, cx - 9 * s, cy - 2 * s, Stroke(ORANGE$, 3 * s))
+    SVG.ADDCIRCLE(doc, cx - 10 * s, cy - 3 * s, 2 * s, {"fill": GREEN$})
+    SVG.ADDCIRCLE(doc, cx + 10 * s, cy - 3 * s, 2 * s, {"fill": GREEN$})
+    SVG.ADDELLIPSE(doc, cx - 4 * s, cy - 11 * s, 2.2 * s, 6 * s, {"fill": LGREY$})
+    SVG.ADDELLIPSE(doc, cx + 4 * s, cy - 11 * s, 2.2 * s, 6 * s, {"fill": LGREY$})
+    SVG.ADDCIRCLE(doc, cx, cy - 2 * s, 7 * s, {"fill": LGREY$})
+    SVG.ADDCIRCLE(doc, cx - 2.6 * s, cy - 3 * s, 1.6 * s, {"fill": BLACK$})
+    SVG.ADDCIRCLE(doc, cx + 2.6 * s, cy - 3 * s, 1.6 * s, {"fill": BLACK$})
+ENDSUB
+
+' mast at x from z = f to the top, square sail with a stripe, crow's nest
+SUB MastSquare(doc, x, f, stripe$)
+    SVG.ADDRECT(doc, x - 4.5, -268, 9, 268 - f, Fill(BROWN$))
+    DIM l = x - 48
+    DIM r = x + 48
+    SVG.ADDPATH(doc, "M " + P$(l, -226) + " Q " + P$(x, -212) + " " + P$(r, -226) + " Q " + P$(r + 10, -178) + " " + P$(r, -130) + " Q " + P$(x, -142) + " " + P$(l, -130) + " Q " + P$(l - 10, -178) + " " + P$(l, -226) + " Z", Fill(LGREY$))
+    SVG.ADDPATH(doc, "M " + P$(l - 4, -196) + " Q " + P$(x, -182) + " " + P$(r + 4, -196) + " L " + P$(r + 6, -168) + " Q " + P$(x, -154) + " " + P$(l - 6, -168) + " Z", Fill(stripe$))
+    SVG.ADDLINE(doc, l - 4, -228, r + 4, -228, Stroke(BROWN$, 5))
+    SVG.ADDLINE(doc, l - 4, -128, r + 4, -128, Stroke(BROWN$, 5))
+    SVG.ADDPATH(doc, "M " + P$(x - 15, -248) + " L " + P$(x + 15, -248) + " L " + P$(x + 12, -236) + " L " + P$(x - 12, -236) + " Z", Fill(BROWN$))
+    Flag(doc, x + 4, -292, 36, 24)
+ENDSUB
+
+SUB SternWindows(doc, x0, z0)
+    SVG.ADDPATH(doc, "M " + P$(x0, -z0) + " L " + P$(x0, -(z0 + 14)) + " Q " + P$(x0 + 8, -(z0 + 22)) + " " + P$(x0 + 16, -(z0 + 14)) + " L " + P$(x0 + 16, -z0) + " Z", Fill(YELLOW$))
+    SVG.ADDPATH(doc, "M " + P$(x0 + 28, -z0) + " L " + P$(x0 + 28, -(z0 + 14)) + " Q " + P$(x0 + 36, -(z0 + 22)) + " " + P$(x0 + 44, -(z0 + 14)) + " L " + P$(x0 + 44, -z0) + " Z", Fill(YELLOW$))
+ENDSUB
+
+SUB Portholes(doc, xs, z)
+    DIM i = 0
+    FOR i = 0 TO LEN(xs) - 1
+        SVG.ADDCIRCLE(doc, xs[i], -z, 7, Fill(GOLD$))
+        SVG.ADDCIRCLE(doc, xs[i], -z, 4.5, Fill(TURQ$))
+    NEXT i
+ENDSUB
+
+SUB PlateLine(doc, x0, x1)
+    SVG.ADDLINE(doc, x0, 0, x1, 0, Stroke("#9a9a9a", 1))
+ENDSUB
+
+SUB ScaleBar(doc, x, y)
+    SVG.ADDRECT(doc, x, y, 50, 4, {"fill": INK$})
+    SVG.ADDRECT(doc, x + 50, y, 50, 4, {"fill": PAPER$, "stroke": INK$, "stroke-width": 1})
+    Txt(doc, x, y + 14, "0     50    100 mm", 8, INK$)
+ENDSUB
+
+SUB Notes(doc, ox, oy, lines)
+    DIM i = 0
+    FOR i = 0 TO LEN(lines) - 1
+        DIM c$ = INK$
+        IF i = 0 THEN c$ = "#000000"
+        Txt(doc, ox + 12, oy + NOTE_Y + i * 13, lines[i], 9, c$)
+    NEXT i
+ENDSUB
+
+SUB PanelFrame(doc, ox, oy, title$)
+    SVG.ADDRECT(doc, ox + 4, oy + 4, PANEL_W - 8, PANEL_H - 8, {"rx": 10, "fill": "#fbfaf7", "stroke": "#cfcac0", "stroke-width": 1})
+    Txt(doc, ox + 14, oy + 24, title$, 14, "#000000")
+    Txt(doc, ox + 14, oy + SIDE_BASE - 6, "side", 8, "#8a8a8a")
+    Txt(doc, ox + 14, oy + TOP_MID - 76, "top", 8, "#8a8a8a")
+ENDSUB
+
+' ── 1: Castle battery ──────────────────────────────────────────
+' Cannon and chest side by side on the high stern castle, the cannon looking
+' aft. The bunny in the waist. Forecastle at the bow with the mast and the
+' winch right behind the bow eye.
+
+SUB VERSION_1(doc, ox, oy)
+    PanelFrame(doc, ox, oy, "1  Castle battery")
+    DIM hx = ox + 45
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(hx, oy + SIDE_BASE)})
+    PlateLine(doc, -20, 320)
+    MastSquare(doc, 222, 82, NAVY$)
+    BunnySide(doc, 140, 5)
+    ChestSide(doc, 40, 88, 44)
+    SVG.ADDPATH(doc, "M 45 0 L 225 0 C 258 0 280 -48 292 -104 L 205 -102 L 205 -74 L 85 -74 L 85 -110 L 0 -112 L 4 -40 C 8 -12 22 0 45 0 Z", Fill(BROWN$))
+    SVG.ADDPATH(doc, "M 6 -58 L 246 -58 C 264 -58 276 -68 284 -80", Stroke(KAKAO$, 5))
+    SVG.ADDPATH(doc, "M 0 -112 L 85 -110 L 85 -74 L 205 -74 L 205 -102 L 292 -104", Stroke(YELLOW$, 4))
+    SternWindows(doc, 16, 72)
+    Portholes(doc, [110, 145, 180], 36)
+    CannonSideAft(doc, 74, 88)
+    WinchSide(doc, 262, 82)
+    SVG.ADDLINE(doc, 4, -88, 85, -88, Xray())
+    SVG.ADDLINE(doc, 205, -82, 288, -82, Xray())
+    AnchorString(doc, 262, 102, 286, 92)
+    SVG.ENDGROUP(doc)
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(hx, oy + TOP_MID)})
+    SVG.ADDPATH(doc, "M 0 -66 L 200 -72 C 248 -72 282 -34 292 0 C 282 34 248 72 200 72 L 0 66 Z", Fill(YELLOW$))
+    SVG.ADDPATH(doc, "M 6 -60 L 200 -66 C 244 -66 274 -32 284 0 C 274 32 244 66 200 66 L 6 60 Z", Fill(BROWN$))
+    SVG.ADDRECT(doc, 6, -60, 79, 120, {"fill": KAKAO$, "fill-opacity": 0.4})
+    SVG.ADDPATH(doc, "M 205 -64 C 244 -64 272 -32 282 0 C 272 32 244 64 205 64 Z", {"fill": KAKAO$, "fill-opacity": 0.4})
+    CannonTop(doc, 74, -30, 180)
+    ChestTop(doc, 42, 32, 44, 36)
+    BunnyTop(doc, 140, 0)
+    SVG.ADDCIRCLE(doc, 222, 0, 7, Fill(BROWN$))
+    WinchTop(doc, 262, 0)
+    SVG.ADDCIRCLE(doc, 288, 0, 3, {"fill": PAPER$, "stroke": INK$, "stroke-width": 1})
+    SVG.ENDGROUP(doc)
+    ScaleBar(doc, ox + 280, oy + 490)
+    Notes(doc, ox, oy, ["cannon + chest on the stern castle", "hull 292 x 145 x 112 mm, one piece", "castle deck 85 x 120 at z 88", "forecastle: mast + winch at z 82", "bunny waist 120 long, rail z 74", "plate 330 x 320 x 325: fits"])
+ENDSUB
+
+' ── 2: Bow gun ─────────────────────────────────────────────────
+' A full, round bow with a long forecastle: the cannon looks forward over
+' the bow, the winch beside it. The chest alone on the stern castle, the mast
+' behind the bunny at the castle front.
+
+SUB VERSION_2(doc, ox, oy)
+    PanelFrame(doc, ox, oy, "2  Bow gun")
+    DIM hx = ox + 40
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(hx, oy + SIDE_BASE)})
+    PlateLine(doc, -20, 320)
+    MastSquare(doc, 92, 88, TURQ$)
+    BunnySide(doc, 150, 5)
+    ChestSide(doc, 18, 88, 46)
+    SVG.ADDPATH(doc, "M 45 0 L 232 0 C 272 0 294 -44 298 -102 L 208 -100 L 208 -74 L 88 -74 L 88 -116 L 0 -118 L 4 -40 C 8 -12 22 0 45 0 Z", Fill(BROWN$))
+    SVG.ADDPATH(doc, "M 6 -58 L 250 -58 C 272 -58 286 -66 294 -78", Stroke(KAKAO$, 5))
+    SVG.ADDPATH(doc, "M 0 -118 L 88 -116 L 88 -74 L 208 -74 L 208 -100 L 298 -102", Stroke(YELLOW$, 4))
+    SternWindows(doc, 18, 72)
+    Portholes(doc, [115, 150, 185, 236], 36)
+    WinchSide(doc, 228, 80)
+    CannonSide(doc, 232, 80)
+    SVG.ADDLINE(doc, 4, -88, 88, -88, Xray())
+    SVG.ADDLINE(doc, 208, -80, 294, -80, Xray())
+    AnchorString(doc, 228, 100, 294, 90)
+    SVG.ENDGROUP(doc)
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(hx, oy + TOP_MID)})
+    SVG.ADDPATH(doc, "M 0 -66 L 212 -72 C 272 -72 298 -42 298 0 C 298 42 272 72 212 72 L 0 66 Z", Fill(YELLOW$))
+    SVG.ADDPATH(doc, "M 6 -60 L 212 -66 C 266 -66 290 -40 290 0 C 290 40 266 66 212 66 L 6 60 Z", Fill(BROWN$))
+    SVG.ADDRECT(doc, 6, -60, 82, 120, {"fill": KAKAO$, "fill-opacity": 0.4})
+    SVG.ADDPATH(doc, "M 208 -66 L 212 -66 C 266 -66 290 -40 290 0 C 290 40 266 66 212 66 L 208 66 Z", {"fill": KAKAO$, "fill-opacity": 0.4})
+    ChestTop(doc, 40, 0, 46, 36)
+    SVG.ADDCIRCLE(doc, 92, 0, 7, Fill(BROWN$))
+    BunnyTop(doc, 150, 0)
+    CannonTop(doc, 228, -16, 0)
+    WinchTop(doc, 232, 38)
+    SVG.ADDCIRCLE(doc, 294, 24, 3, {"fill": PAPER$, "stroke": INK$, "stroke-width": 1})
+    SVG.ENDGROUP(doc)
+    ScaleBar(doc, ox + 280, oy + 490)
+    Notes(doc, ox, oy, ["cannon looks forward over the bow", "hull 298 x 145 x 118 mm, one piece", "forecastle 90 x 130 at z 80", "chest on the castle, mast behind her", "round bow: room for cannon + winch", "plate 330 x 320 x 325: fits"])
+ENDSUB
+
+' ── 3: Flush deck ──────────────────────────────────────────────
+' One deck from the castle to the bow at z 70, with a round cockpit the
+' bunny sits in, so the deck is all around her. Cannon on the foredeck, winch
+' at the bow, chest on a small stern castle.
+
+SUB VERSION_3(doc, ox, oy)
+    PanelFrame(doc, ox, oy, "3  Flush deck")
+    DIM hx = ox + 45
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(hx, oy + SIDE_BASE)})
+    PlateLine(doc, -20, 320)
+    MastSquare(doc, 210, 5, PINK$)
+    BunnySide(doc, 138, 5)
+    ChestSide(doc, 12, 84, 44)
+    SVG.ADDPATH(doc, "M 45 0 L 232 0 C 270 0 290 -44 296 -96 Q 180 -78 68 -82 L 64 -104 L 0 -106 L 4 -40 C 8 -12 22 0 45 0 Z", Fill(BROWN$))
+    SVG.ADDPATH(doc, "M 6 -56 Q 160 -50 288 -66", Stroke(KAKAO$, 5))
+    SVG.ADDPATH(doc, "M 0 -106 L 64 -104 L 68 -82 Q 180 -78 296 -96", Stroke(YELLOW$, 4))
+    SternWindows(doc, 10, 68)
+    Portholes(doc, [100, 135, 170, 205], 32)
+    CannonSide(doc, 228, 72)
+    WinchSide(doc, 268, 72)
+    SVG.ADDLINE(doc, 4, -84, 66, -84, Xray())
+    SVG.ADDPATH(doc, "M 66 -72 L 290 -72", Xray())
+    AnchorString(doc, 268, 92, 290, 84)
+    SVG.ENDGROUP(doc)
+    SVG.GROUP(doc, {"transform": SVG.TRANSLATE$(hx, oy + TOP_MID)})
+    SVG.ADDPATH(doc, "M 0 -66 L 212 -72 C 270 -72 296 -40 298 0 C 296 40 270 72 212 72 L 0 66 Z", Fill(YELLOW$))
+    SVG.ADDPATH(doc, "M 6 -60 L 212 -66 C 264 -66 288 -38 290 0 C 288 38 264 66 212 66 L 6 60 Z", Fill(BROWN$))
+    ' deck planks
+    DIM i = 0
+    FOR i = -2 TO 2
+        SVG.ADDLINE(doc, 70, i * 24, 280, i * 24 * 0.6, Stroke(KAKAO$, 0.8))
+    NEXT i
+    SVG.ADDRECT(doc, 6, -60, 60, 120, {"fill": KAKAO$, "fill-opacity": 0.4})
+    ' the cockpit she sits in
+    SVG.ADDRECT(doc, 82, -57, 114, 114, {"rx": 40, "fill": "#4a2f20", "stroke": YELLOW$, "stroke-width": 3})
+    ChestTop(doc, 36, 0, 44, 36)
+    BunnyTop(doc, 138, 0)
+    SVG.ADDCIRCLE(doc, 210, 0, 7, Fill(BROWN$))
+    CannonTop(doc, 228, -18, 0)
+    WinchTop(doc, 266, 30)
+    SVG.ADDCIRCLE(doc, 290, 14, 3, {"fill": PAPER$, "stroke": INK$, "stroke-width": 1})
+    SVG.ENDGROUP(doc)
+    ScaleBar(doc, ox + 280, oy + 490)
+    Notes(doc, ox, oy, ["one deck all round, she sits in a cockpit", "hull 298 x 145 x 106 mm, one piece", "deck z 72, cockpit 114 x 114", "foredeck: solid or with posts below", "cannon + winch on the foredeck", "plate 330 x 320 x 325: fits"])
+ENDSUB
+
+' ── files ──────────────────────────────────────────────────────
+
+DIM k = 0
+FOR k = 1 TO 3
+    DIM d = SVG.NEW(PANEL_W, PANEL_H)
+    SVG.ADDRECT(d, 0, 0, PANEL_W, PANEL_H, {"fill": PAPER$})
+    IF k = 1 THEN VERSION_1(d, 0, 0)
+    IF k = 2 THEN VERSION_2(d, 0, 0)
+    IF k = 3 THEN VERSION_3(d, 0, 0)
+    SVG.WRITEFILE(d, OUT$ + "galleon_v" + STR$(k) + ".svg")
+    SVG.WRITEPNG(d, OUT$ + "galleon_v" + STR$(k) + ".png", {"scale": 3})
+NEXT k
+
+DIM SHEET_W = 3 * PANEL_W + 20
+DIM s = SVG.NEW(SHEET_W, PANEL_H + 70)
+SVG.ADDRECT(s, 0, 0, SHEET_W, PANEL_H + 70, {"fill": PAPER$})
+Txt(s, 14, 28, "Mini galleon - three versions, 1 unit = 1 mm", 16, "#000000")
+Txt(s, 14, 46, "pink outline: cannon, chest (made later)   blue: hidden   white circle: bow eye for the anchor string", 9, INK$)
+VERSION_1(s, 10, 60)
+VERSION_2(s, 10 + PANEL_W, 60)
+VERSION_3(s, 10 + 2 * PANEL_W, 60)
+SVG.WRITEFILE(s, OUT$ + "galleon_overview.svg")
+SVG.WRITEPNG(s, OUT$ + "galleon_overview.png", {"scale": 2})
+
+PRINT "written: galleon_v1, galleon_v2, galleon_v3, galleon_overview (.svg and .png)"
