@@ -27,3 +27,7 @@ tmp/
 
 # Batch files a part's generator script writes for SolidCraft
 /parts/*/build/
+
+# private: geodata and the house map (ticket 1667) stay out of git
+data/
+parts/house-map/

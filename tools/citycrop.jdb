@@ -1,0 +1,139 @@
+' citycrop.jdb - cut the buildings around a point out of a CityGML LoD2 file.
+'
+' Usage: jdBasic.exe tools\citycrop.jdb <city.gml> <lat> <lon> <half_m> <out.txt>
+'
+' lat / lon are WGS84 degrees (taken as ETRS89), the file is ETRS89 / UTM32.
+' Keeps every building with a ground vertex inside the square of
+' +-half_m metres around the point. Coordinates in the output are metres
+' relative to the point (x east, y north), heights stay absolute (DHHN2016).
+'
+' Output lines:
+'   O <easting> <northing>            origin of the local coordinates
+'   B <id> <function>                 a building
+'   P <roofType>                      a solid of it (building or building part)
+'   R|W|G x y z x y z ...             roof, wall or ground polygon (closed ring)
+'
+' Also reports which building contains the point.
+
+DIM args = OS.ARGS()
+IF LEN(args) < 6 THEN
+    PRINT "usage: citycrop.jdb <city.gml> <lat> <lon> <half_m> <out.txt>"
+    END 2
+ENDIF
+DIM gml$ = args[1]
+DIM lat = VAL(args[2])
+DIM lon = VAL(args[3])
+DIM half = VAL(args[4])
+DIM out$ = args[5]
+
+' --- WGS84 / GRS80 to UTM zone 32 (series of Snyder, good to millimetres) ---
+DIM pi = 3.14159265358979
+DIM ea = 6378137.0
+DIM ef = 1 / 298.257222101
+DIM e2 = ef * (2 - ef)
+DIM ep2 = e2 / (1 - e2)
+DIM phi = lat * pi / 180
+DIM dl = (lon - 9) * pi / 180
+DIM sp = SIN(phi)
+DIM cp = COS(phi)
+DIM tt = (sp / cp) * (sp / cp)
+DIM cc = ep2 * cp * cp
+DIM nn = ea / SQR(1 - e2 * sp * sp)
+DIM aa = dl * cp
+DIM mm = ea * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 * e2 * e2 / 256) * phi - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 * e2 * e2 / 1024) * SIN(2 * phi) + (15 * e2 * e2 / 256 + 45 * e2 * e2 * e2 / 1024) * SIN(4 * phi) - (35 * e2 * e2 * e2 / 3072) * SIN(6 * phi))
+DIM east = 500000 + 0.9996 * nn * (aa + (1 - tt + cc) * aa * aa * aa / 6 + (5 - 18 * tt + tt * tt + 72 * cc - 58 * ep2) * aa * aa * aa * aa * aa / 120)
+DIM north = 0.9996 * (mm + nn * (sp / cp) * (aa * aa / 2 + (5 - tt + 9 * cc + 4 * cc * cc) * aa * aa * aa * aa / 24 + (61 - 58 * tt + tt * tt + 600 * cc - 330 * ep2) * aa * aa * aa * aa * aa * aa / 720))
+PRINT "point  E " + STR$(ROUND(east, 2)) + "  N " + STR$(ROUND(north, 2))
+
+DIM q$ = CHR$(34)
+DIM res = ["O " + STR$(ROUND(east, 3)) + " " + STR$(ROUND(north, 3))]
+DIM h = FILE.OPEN_LINES(gml$)
+DIM id$ = ""
+DIM fn$ = ""
+DIM surf$ = ""
+DIM buf = []
+DIM near = 0
+DIM total = 0
+DIM kept = 0
+DIM hits = []
+DIM t0 = TICK()
+
+DO WHILE NOT FILE.AT_EOF(h)
+    DIM l$ = FILE.READLINE$(h)
+    IF INSTR(l$, "<gml:posList") >= 0 THEN
+        IF surf$ <> "" THEN
+            DIM c$ = SPLIT(SPLIT(l$, ">")[1], "<")[0]
+            buf = APPEND(buf, surf$ + " " + c$)
+            IF surf$ = "G" AND near = 0 THEN
+                DIM f = SPLIT(c$, " ")
+                IF ABS(VAL(f[0]) - east) <= half AND ABS(VAL(f[1]) - north) <= half THEN near = 1
+            ENDIF
+        ENDIF
+    ELSEIF INSTR(l$, "<bldg:RoofSurface") >= 0 THEN
+        surf$ = "R"
+    ELSEIF INSTR(l$, "<bldg:WallSurface") >= 0 THEN
+        surf$ = "W"
+    ELSEIF INSTR(l$, "<bldg:GroundSurface") >= 0 THEN
+        surf$ = "G"
+    ELSEIF INSTR(l$, "</bldg:boundedBy>") >= 0 THEN
+        surf$ = ""
+    ELSEIF INSTR(l$, "<bldg:roofType>") >= 0 THEN
+        buf = APPEND(buf, "P " + SPLIT(SPLIT(l$, ">")[1], "<")[0])
+    ELSEIF INSTR(l$, "<bldg:function>") >= 0 THEN
+        fn$ = SPLIT(SPLIT(l$, ">")[1], "<")[0]
+    ELSEIF INSTR(l$, "<bldg:Building ") >= 0 THEN
+        id$ = SPLIT(l$, q$)[1]
+        fn$ = ""
+        buf = []
+        near = 0
+        surf$ = ""
+    ELSEIF INSTR(l$, "</bldg:Building>") >= 0 THEN
+        total = total + 1
+        IF near = 1 THEN
+            kept = kept + 1
+            res = APPEND(res, "B " + id$ + " " + fn$)
+            DIM i = 0
+            DO WHILE i < LEN(buf)
+                DIM b$ = buf[i]
+                IF LEFT$(b$, 1) = "P" THEN
+                    res = APPEND(res, b$)
+                ELSE
+                    DIM v = SPLIT(b$, " ")
+                    DIM o = [LEFT$(b$, 1)]
+                    DIM k = 1
+                    DO WHILE k + 2 < LEN(v) + 0
+                        o = APPEND(o, STR$(ROUND(VAL(v[k]) - east, 3)))
+                        o = APPEND(o, STR$(ROUND(VAL(v[k + 1]) - north, 3)))
+                        o = APPEND(o, v[k + 2])
+                        k = k + 3
+                    LOOP
+                    res = APPEND(res, JOIN(o, " "))
+                    ' point in polygon for the ground rings: is the point inside?
+                    IF LEFT$(b$, 1) = "G" THEN
+                        DIM inside = 0
+                        DIM n = (LEN(o) - 1) / 3
+                        DIM a = 0
+                        DO WHILE a < n - 1
+                            DIM x1 = VAL(o[1 + 3 * a])
+                            DIM y1 = VAL(o[2 + 3 * a])
+                            DIM x2 = VAL(o[4 + 3 * a])
+                            DIM y2 = VAL(o[5 + 3 * a])
+                            IF (y1 > 0) <> (y2 > 0) THEN
+                                IF x1 + (0 - y1) * (x2 - x1) / (y2 - y1) > 0 THEN inside = 1 - inside
+                            ENDIF
+                            a = a + 1
+                        LOOP
+                        IF inside = 1 THEN hits = APPEND(hits, id$ + " " + fn$)
+                    ENDIF
+                ENDIF
+                i = i + 1
+            LOOP
+        ENDIF
+    ENDIF
+LOOP
+FILE.CLOSE(h)
+TXTWRITER out$, JOIN(res, CHR$(10)) + CHR$(10)
+PRINT "buildings in file " + STR$(total) + ", kept " + STR$(kept) + " (+-" + STR$(half) + " m), lines " + STR$(LEN(res))
+PRINT "point lies inside: " + JOIN(hits, " | ")
+PRINT "seconds " + STR$(ROUND((TICK() - t0) / 1000, 1))
+PRINT "wrote " + out$
