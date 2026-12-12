@@ -9,6 +9,15 @@
 '   orient=    1 lets the slicer pick the orientation (default 0: keep the model's)
 '   set.<key>= one key of the process preset, e.g. set.wall_generator=arachne
 '
+' Several colours: give a plan (.json) in place of the model. It names the
+' filaments and one STL per body, all in the model's coordinates:
+'   { "name": "part", "filaments": [ { "colour": "#00AE42", "use": "ground" }, ... ],
+'     "objects": [ { "path": "export/bodies/Ground.stl", "filament": 1 }, ... ] }
+' A filament may name its own "preset"; paths are relative to the plan. The
+' bodies are loaded as one object, kept where they are to each other and put
+' on the middle of the bed. (Bambu Studio's --assemble does not do that: it
+' drops every body to the bed first. Its --arrange spreads them out.)
+'
 ' Bambu Studio's command line reads a preset file as it is: it follows neither
 ' "inherits" nor "include". Each preset is therefore resolved into one
 ' self-contained file under <out_dir>/profiles first, and the run stops when a
@@ -102,10 +111,31 @@ NEXT i
 IF NOT FILE.EXISTS(model$) THEN Fail(2, "model not found: " + model$)
 IF NOT FILE.EXISTS(studio_exe$) THEN Fail(2, "Bambu Studio not found: " + studio_exe$)
 
+' a plan in place of a model: several bodies, several filaments
+DIM plan_mode = (LCASE$(PATH.EXT$(model$)) = ".json")
+DIM plan = {}
+DIM plan_dir$ = LEFT$(model$, LEN(model$) - LEN(PATH.BASENAME$(model$)))
+DIM spools = [{ "preset": opts{"filament"} }]
+IF plan_mode THEN
+    plan = JSON.PARSE(TXTREADER$(model$))
+    IF TYPEOF(plan{"filaments"}) <> "ARRAY" OR TYPEOF(plan{"objects"}) <> "ARRAY" THEN Fail(2, "plan needs filaments and objects: " + model$)
+    IF LEN(plan{"filaments"}) = 0 OR LEN(plan{"objects"}) = 0 THEN Fail(2, "plan has no filaments or no objects: " + model$)
+    spools = plan{"filaments"}
+    FOR EACH body IN plan{"objects"}
+        IF NOT FILE.EXISTS(plan_dir$ + body{"path"}) THEN Fail(2, "body not found: " + plan_dir$ + body{"path"})
+        IF body{"filament"} < 1 OR body{"filament"} > LEN(spools) THEN Fail(2, "body names a filament the plan does not have: " + body{"path"})
+    NEXT body
+ENDIF
+
 DIM machine_preset$ = printer_model$ + " " + opts{"nozzle"} + " nozzle"
 DIM machine = FlattenPreset(preset_root$ + "\machine", machine_preset$)
 DIM process = FlattenPreset(preset_root$ + "\process", opts{"process"})
-DIM filament = FlattenPreset(preset_root$ + "\filament", opts{"filament"})
+DIM filaments = []
+FOR EACH spool IN spools
+    DIM spool_preset$ = opts{"filament"}
+    IF TYPEOF(spool{"preset"}) = "STRING" THEN spool_preset$ = spool{"preset"}
+    PUSH(filaments, FlattenPreset(preset_root$ + "\filament", spool_preset$))
+NEXT spool
 
 ' set.<key>=<value> changes one key of the resolved process preset
 FOR EACH set_key$ IN MAP.KEYS(process_set)
@@ -117,8 +147,10 @@ NEXT set_key$
 IF FirstValue$(machine, "printer_model") <> printer_model$ THEN Fail(3, "machine preset is not a " + printer_model$ + ": " + machine_preset$)
 IF LEN(FirstValue$(machine, "machine_start_gcode")) < min_start_gcode_chars THEN Fail(3, "resolved machine preset has no real start G-code - refusing to slice")
 IF LEN(FirstValue$(machine, "machine_end_gcode")) = 0 THEN Fail(3, "resolved machine preset has no end G-code - refusing to slice")
-IF VAL(FirstValue$(filament, "filament_density")) <= 0 THEN Fail(3, "resolved filament preset has no density - inheritance did not resolve")
-IF VAL(FirstValue$(filament, "nozzle_temperature")) <= 0 THEN Fail(3, "resolved filament preset has no nozzle temperature")
+FOR EACH filament IN filaments
+    IF VAL(FirstValue$(filament, "filament_density")) <= 0 THEN Fail(3, "resolved filament preset has no density - inheritance did not resolve: " + filament{"name"})
+    IF VAL(FirstValue$(filament, "nozzle_temperature")) <= 0 THEN Fail(3, "resolved filament preset has no nozzle temperature: " + filament{"name"})
+NEXT filament
 IF VAL(FirstValue$(process, "layer_height")) <= 0 THEN Fail(3, "resolved process preset has no layer height")
 
 DIM profile_dir$ = out_dir$ + "\profiles"
@@ -126,10 +158,16 @@ MKDIR out_dir$
 MKDIR profile_dir$
 DIM machine_file$ = profile_dir$ + "\machine.json"
 DIM process_file$ = profile_dir$ + "\process.json"
-DIM filament_file$ = profile_dir$ + "\filament.json"
 TXTWRITER machine_file$, JSON.STRINGIFY$(machine)
 TXTWRITER process_file$, JSON.STRINGIFY$(process)
-TXTWRITER filament_file$, JSON.STRINGIFY$(filament)
+DIM filament_files$ = ""
+FOR i = 0 TO LEN(filaments) - 1
+    DIM filament_file$ = profile_dir$ + "\filament.json"
+    IF plan_mode THEN filament_file$ = profile_dir$ + "\filament_" + STR$(i + 1) + ".json"
+    TXTWRITER filament_file$, JSON.STRINGIFY$(filaments[i])
+    IF i > 0 THEN filament_files$ = filament_files$ + ";"
+    filament_files$ = filament_files$ + filament_file$
+NEXT i
 
 DIM result_file$ = out_dir$ + "\result.json"
 IF FILE.EXISTS(result_file$) THEN KILL result_file$
@@ -137,7 +175,40 @@ IF FILE.EXISTS(result_file$) THEN KILL result_file$
 DIM sliced_name$ = PATH.BASENAME$(model$)
 sliced_name$ = LEFT$(sliced_name$, LEN(sliced_name$) - LEN(PATH.EXT$(sliced_name$))) + ".sliced.3mf"
 
-DIM run = OS.EXEC(studio_exe$, ["--load-settings", machine_file$ + ";" + process_file$, "--load-filaments", filament_file$, "--curr-bed-type", opts{"bed"}, "--arrange", "1", "--orient", opts{"orient"}, "--slice", "0", "--outputdir", out_dir$, "--export-3mf", sliced_name$, model$])
+DIM slicer_args = ["--load-settings", machine_file$ + ";" + process_file$, "--load-filaments", filament_files$, "--curr-bed-type", opts{"bed"}]
+IF plan_mode THEN
+    IF TYPEOF(plan{"name"}) = "STRING" THEN sliced_name$ = plan{"name"} + ".sliced.3mf"
+    ' the middle of the bed, from the corners of the printable area
+    DIM bed_x = 0
+    DIM bed_y = 0
+    FOR EACH corner$ IN machine{"printable_area"}
+        DIM xy = SPLIT(corner$, "x")
+        IF VAL(xy[0]) > bed_x THEN bed_x = VAL(xy[0])
+        IF VAL(xy[1]) > bed_y THEN bed_y = VAL(xy[1])
+    NEXT corner$
+    IF bed_x <= 0 OR bed_y <= 0 THEN Fail(3, "resolved machine preset has no printable area")
+    DIM bodies = []
+    FOR EACH body IN plan{"objects"}
+        PUSH(bodies, { "path": plan_dir$ + body{"path"}, "count": 1, "filaments": [body{"filament"}], "assemble_index": [1], "pos_x": [bed_x / 2], "pos_y": [bed_y / 2], "pos_z": [0] })
+    NEXT body
+    DIM list_file$ = out_dir$ + "\assemble_list.json"
+    TXTWRITER list_file$, JSON.STRINGIFY$({ "plates": [{ "plate_name": sliced_name$, "need_arrange": FALSE, "objects": bodies }] })
+    ' without colours the command line crashes as soon as two filaments are used
+    DIM colours$ = ""
+    FOR i = 0 TO LEN(spools) - 1
+        IF TYPEOF(spools[i]{"colour"}) <> "STRING" THEN Fail(2, "plan filament " + STR$(i + 1) + " has no colour")
+        IF i > 0 THEN colours$ = colours$ + ";"
+        colours$ = colours$ + spools[i]{"colour"}
+    NEXT i
+    FOR EACH arg$ IN ["--filament-colour", colours$, "--load-assemble-list", list_file$, "--slice", "0", "--outputdir", out_dir$, "--export-3mf", sliced_name$]
+        PUSH(slicer_args, arg$)
+    NEXT arg$
+ELSE
+    FOR EACH arg$ IN ["--arrange", "1", "--orient", opts{"orient"}, "--slice", "0", "--outputdir", out_dir$, "--export-3mf", sliced_name$, model$]
+        PUSH(slicer_args, arg$)
+    NEXT arg$
+ENDIF
+DIM run = OS.EXEC(studio_exe$, slicer_args)
 
 IF NOT FILE.EXISTS(result_file$) THEN Fail(4, "slicer wrote no result.json (exit " + STR$(run{"exit_code"}) + ")" + CHR$(10) + run{"output"})
 DIM res = JSON.PARSE(TXTREADER$(result_file$))
@@ -145,7 +216,12 @@ IF res{"return_code"} <> 0 THEN Fail(4, "slicer error " + STR$(res{"return_code"
 
 PRINT "printer   " + machine_preset$ + ", " + opts{"bed"}
 PRINT "process   " + opts{"process"}
-PRINT "filament  " + opts{"filament"} + " (" + FirstValue$(filament, "nozzle_temperature") + " C)"
+FOR i = 0 TO LEN(filaments) - 1
+    DIM spool_note$ = ""
+    IF plan_mode THEN spool_note$ = "  " + STR$(i + 1) + "  " + spools[i]{"colour"}
+    IF plan_mode AND TYPEOF(spools[i]{"use"}) = "STRING" THEN spool_note$ = spool_note$ + "  " + spools[i]{"use"}
+    PRINT "filament  " + filaments[i]{"name"} + " (" + FirstValue$(filaments[i], "nozzle_temperature") + " C)" + spool_note$
+NEXT i
 FOR EACH plate IN res{"sliced_plates"}
     DIM grams = 0
     FOR EACH spool IN plate{"filaments"}
@@ -158,6 +234,29 @@ FOR EACH plate IN res{"sliced_plates"}
     DIM warning$ = plate{"warning_message"}
     IF LEN(warning$) = 0 THEN warning$ = "none"
     PRINT "plate " + STR$(plate{"id"}) + "   time " + Duration$(plate{"total_predication"}) + "   filament " + STR$(ROUND(grams, 1)) + " g   supports " + has_support$ + "   warnings " + warning$
+    IF LEN(plate{"filaments"}) > 1 THEN
+        ' model = in the part, total = with purge and prime tower
+        FOR EACH spool IN plate{"filaments"}
+            PRINT "  filament " + STR$(spool{"id"}) + "  model " + STR$(ROUND(spool{"main_used_g"}, 2)) + " g   total " + STR$(ROUND(spool{"total_used_g"}, 2)) + " g"
+        NEXT spool
+        ' the result file counts no changes for this printer: count the tool lines
+        DIM gcode_file$ = out_dir$ + "\plate_" + STR$(plate{"id"}) + ".gcode"
+        IF FILE.EXISTS(gcode_file$) THEN
+            DIM tool_lines = 0
+            DIM last_tool = -1
+            FOR EACH gline$ IN SPLIT(TXTREADER$(gcode_file$), CHR$(10))
+                IF LEFT$(gline$, 1) = "T" THEN
+                    DIM tool_word$ = TRIM$(gline$)
+                    DIM tool_no = VAL(RIGHT$(tool_word$, LEN(tool_word$) - 1))
+                    IF LEN(tool_word$) <= 3 AND tool_no < LEN(filaments) AND tool_no <> last_tool THEN
+                        tool_lines = tool_lines + 1
+                        last_tool = tool_no
+                    ENDIF
+                ENDIF
+            NEXT gline$
+            PRINT "  filament changes " + STR$(tool_lines - 1)
+        ENDIF
+    ENDIF
     FOR EACH placed IN plate{"objects"}
         DIM box = placed{"bbox"}
         PRINT "  object  " + placed{"name"} + "  " + STR$(ROUND(box{"width"}, 2)) + " x " + STR$(ROUND(box{"depth"}, 2)) + " x " + STR$(ROUND(box{"height"}, 2)) + " mm"

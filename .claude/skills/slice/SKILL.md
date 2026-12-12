@@ -40,6 +40,28 @@ It prints printer, process, filament and one line per plate: time, grams,
 supports yes/no, warnings, and each object's size on the plate. Exit codes:
 0 sliced, 2 bad input, 3 preset guard, 4 slicer error.
 
+## Several colours
+
+A 3MF with one object per body cannot go through the command above: the
+slicer spreads the objects over the plate, and its `--assemble` drops every
+body to the bed before merging. Give a plan in place of the model:
+
+```
+jdBasic.exe tools\slice.jdb parts\<slug>\slice_plan.json parts\<slug>\slice [key=value ...]
+```
+
+`slice_plan.json` lists the filaments (`colour`, `use`, optionally an own
+`preset`) and one STL per body with its filament number; paths are relative to
+the plan. Export the bodies from the design with `file.export_stl`
+(`bodies: [name]`, `quality: fine`) into `export/bodies/`, all in the model's
+coordinates. The bodies become one object in the middle of the bed. The
+guards run on every filament.
+
+The matrix then also shows grams per filament (model, and total with purge and
+prime tower) and the number of filament changes. Check per filament: model
+grams against body volume x density, and the object size against the model's
+bounding box.
+
 ## Why not call Bambu Studio directly
 
 Its command line takes a preset file literally. It follows neither `inherits`
