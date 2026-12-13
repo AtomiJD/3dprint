@@ -15,7 +15,9 @@
 '     "objects": [ { "path": "export/bodies/Ground.stl", "filament": 1 }, ... ] }
 ' A filament may name its own "preset"; paths are relative to the plan. The
 ' bodies are loaded as one object, kept where they are to each other and put
-' on the middle of the bed. (Bambu Studio's --assemble does not do that: it
+' on the middle of the bed, or with their origin at "position": [x, y] when the
+' plan gives one (a map that leaves no room for the prime tower in front of it
+' goes further back). (Bambu Studio's --assemble does not do that: it
 ' drops every body to the bed first. Its --arrange spreads them out.)
 '
 ' Bambu Studio's command line reads a preset file as it is: it follows neither
@@ -187,9 +189,17 @@ IF plan_mode THEN
         IF VAL(xy[1]) > bed_y THEN bed_y = VAL(xy[1])
     NEXT corner$
     IF bed_x <= 0 OR bed_y <= 0 THEN Fail(3, "resolved machine preset has no printable area")
+    DIM place_x = bed_x / 2
+    DIM place_y = bed_y / 2
+    IF TYPEOF(plan{"position"}) = "ARRAY" THEN
+        IF LEN(plan{"position"}) <> 2 THEN Fail(2, "plan position needs two numbers, x and y on the bed: " + model$)
+        place_x = plan{"position"}[0]
+        place_y = plan{"position"}[1]
+        IF place_x < 0 OR place_x > bed_x OR place_y < 0 OR place_y > bed_y THEN Fail(2, "plan position is not on the bed (" + STR$(bed_x) + " x " + STR$(bed_y) + ")")
+    ENDIF
     DIM bodies = []
     FOR EACH body IN plan{"objects"}
-        PUSH(bodies, { "path": plan_dir$ + body{"path"}, "count": 1, "filaments": [body{"filament"}], "assemble_index": [1], "pos_x": [bed_x / 2], "pos_y": [bed_y / 2], "pos_z": [0] })
+        PUSH(bodies, { "path": plan_dir$ + body{"path"}, "count": 1, "filaments": [body{"filament"}], "assemble_index": [1], "pos_x": [place_x], "pos_y": [place_y], "pos_z": [0] })
     NEXT body
     DIM list_file$ = out_dir$ + "\assemble_list.json"
     TXTWRITER list_file$, JSON.STRINGIFY$({ "plates": [{ "plate_name": sliced_name$, "need_arrange": FALSE, "objects": bodies }] })
