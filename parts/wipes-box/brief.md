@@ -24,11 +24,9 @@ for by Atomi on 2026-12-19:
 - `cut_corner_r` 20 -> 27 mm so the corners follow the flip-top. Its corners
   read about 29 mm in the photo (circle through three points per corner,
   scale from the 97.94 mm length); 27 stays below that. Range now 5..32.
-- New body `cutout_test` with parameter `test_h`: the lid outline with the
-  same cutout, three layers high, straight walls without chamfer, to measure
-  the cutout against the pack before the lid is printed again. Exported on
-  its own as `export/cutout-test.3mf`; `export/wipes-box.*` hold box and lid.
-- Both values are provisional until the test plate is measured.
+- Both values were tried with a test plate (lid outline with the same
+  cutout, three layers, straight walls) and confirmed by Atomi on 2026-12-19:
+  it fits. The test body is removed from the design again.
 
 ## Function
 
@@ -131,8 +129,6 @@ lid; the box must not slide or lift with it (feet).
 | `foot_depth` | 0.4 | 0.2..0.8 | depth of the foot pockets, less than the 1 mm bumper height |
 | `foot_inset` | 20 | 12..40 | pocket centre distance from the outer walls |
 | `lid_gap` | 15 | 5..50 | distance between box and lid on the plate |
-| `test_h` | 0.6 | 0.4..2 | height of the cutout test plate: three layers of `0.20mm Standard` (first layer 0.2 mm) |
-
 Derived: inner box height = `pack_h + lid_t`, so the lid is flush with the rim
 on a full pack.
 
@@ -167,7 +163,7 @@ are broken, so they are checked by hand):
 |---|---|---|
 | Full pack drops into the box without force | yes | - |
 | Lid on a full pack is flush with the box rim | 0 mm | +-2 mm |
-| Test plate, plate side up, drops over the flip-top without force | yes | - |
+| Lid drops over the flip-top without force | yes | - |
 | Flip-top sits in the cutout, widest gap on any side | at most 2 mm | - |
 | The pack's own flap opens fully with the lid on | yes | - |
 | Lid sinks freely when pressed at one corner and released, no jamming | yes | - |
