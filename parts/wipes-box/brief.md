@@ -16,6 +16,20 @@ Changes after agreement, all with Atomi's OK on 2026-12-19:
   width readings do not add up to lie on the bottom side.
 - Lid weight corrected from about 40 g to about 26 g, flap check restored.
 
+Changes after the first lid print (photo `tmp/kiste/IMG_2178.jpeg`), asked
+for by Atomi on 2026-12-19:
+
+- `cut_clear` 3 -> 0 mm: all four cutout edges move 3 mm inwards, the cutout
+  is now the caliper size of the flip-top. Range widened to 0..10.
+- `cut_corner_r` 20 -> 27 mm so the corners follow the flip-top. Its corners
+  read about 29 mm in the photo (circle through three points per corner,
+  scale from the 97.94 mm length); 27 stays below that. Range now 5..32.
+- New body `cutout_test` with parameter `test_h`: the lid outline with the
+  same cutout, three layers high, straight walls without chamfer, to measure
+  the cutout against the pack before the lid is printed again. Exported on
+  its own as `export/cutout-test.3mf`; `export/wipes-box.*` hold box and lid.
+- Both values are provisional until the test plate is measured.
+
 ## Function
 
 A two-part box (box + lid) with rounded corners that hides a soft pack of
@@ -36,7 +50,7 @@ Chosen by Atomi on 2026-12-19:
   fingers reach the lid edge there while the pack is nearly full; a sunken
   lid is lifted out through the cutout.
 - **Cutout as a plain open slot.** The cutout follows the outline of the
-  flip-top with even clearance all around. Nothing covers the flip-top: no
+  flip-top closely (clearance see `cut_clear`). Nothing covers the flip-top: no
   cover, no flap and no hinge on the printed parts. The pack's own flap
   stands 3 mm above the lid and swings freely over it.
 
@@ -100,8 +114,8 @@ lid; the box must not slide or lift with it (feet).
 | `flip_h` | 5 | 4..15 | flip-top height above the foil |
 | `flip_gap_left` | 10 | see constraints | gap from the left pack edge to the flip-top; the cutout centre along the length follows from it |
 | `flip_gap_top` | 10 | see constraints | gap from the top pack edge to the flip-top; the cutout centre along the width follows from it |
-| `cut_clear` | 3 | 1..10 | air between flip-top and cutout per side |
-| `cut_corner_r` | 20 | 5..30 | corner radius of the cutout; at or below the flip-top corner radius (about 20..28 from the photo), smaller is safer |
+| `cut_clear` | 0 | 0..10 | air between the flip-top caliper size and the cutout per side |
+| `cut_corner_r` | 27 | 5..32 | corner radius of the cutout, below `flip_w / 2 + cut_clear`; at or below the flip-top corner radius (about 29 from IMG_2178), smaller is safer |
 | `wall_t` | 2.0 | 1.2..4 | wall thickness of the box |
 | `floor_t` | 2.0 | 1.6..4 | floor of the box, must stay at least 1 mm under the foot pockets |
 | `lid_t` | 2.0 | 1.2..4 | thickness of the lid plate, must stay below `flip_h` |
@@ -117,6 +131,7 @@ lid; the box must not slide or lift with it (feet).
 | `foot_depth` | 0.4 | 0.2..0.8 | depth of the foot pockets, less than the 1 mm bumper height |
 | `foot_inset` | 20 | 12..40 | pocket centre distance from the outer walls |
 | `lid_gap` | 15 | 5..50 | distance between box and lid on the plate |
+| `test_h` | 0.6 | 0.4..2 | height of the cutout test plate: three layers of `0.20mm Standard` (first layer 0.2 mm) |
 
 Derived: inner box height = `pack_h + lid_t`, so the lid is flush with the rim
 on a full pack.
@@ -128,8 +143,8 @@ are broken, so they are checked by hand):
   `flip_gap_left - cut_clear + pack_clear - lid_clear - lid_skirt_t >= 2`,
   the same with `flip_gap_top`, and on the far sides
   `flip_gap_left + flip_l + cut_clear <= pack_l + pack_clear - lid_clear - lid_skirt_t - 2`
-  (the same with `flip_gap_top`, `flip_w`, `pack_w`). Now: 9.9 mm left and
-  top, 17.0 mm right, 23.3 mm bottom.
+  (the same with `flip_gap_top`, `flip_w`, `pack_w`). Now: 12.9 mm left and
+  top, 20.0 mm right, 26.3 mm bottom.
 - `corner_r > wall_t + lid_clear + lid_skirt_t`.
 - `lid_t < flip_h` and `edge_chamfer <= lid_t / 2`.
 
@@ -152,7 +167,8 @@ are broken, so they are checked by hand):
 |---|---|---|
 | Full pack drops into the box without force | yes | - |
 | Lid on a full pack is flush with the box rim | 0 mm | +-2 mm |
-| Flip-top sits in the cutout, gap all around | `cut_clear` = 3 mm | +-2 mm |
+| Test plate, plate side up, drops over the flip-top without force | yes | - |
+| Flip-top sits in the cutout, widest gap on any side | at most 2 mm | - |
 | The pack's own flap opens fully with the lid on | yes | - |
 | Lid sinks freely when pressed at one corner and released, no jamming | yes | - |
 | Gap lid to box wall, feeler gauge | 0.5 mm per side | +-0.2 mm |
