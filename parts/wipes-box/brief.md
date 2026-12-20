@@ -36,6 +36,14 @@ Changes asked for by Atomi on 2026-12-20:
 - Lid 5 mm higher: `lid_skirt_h` 8 -> 13 mm, lid 10 -> 15 mm. On a full pack
   10 mm of the lid stay inside the box walls, as before.
 - Everything else is unchanged.
+- Agreed consequence of the higher skirt: the lid follows the pack only until
+  the skirt stands on the box floor, now at a pack thickness of 13 mm
+  (`lid_skirt_h`) instead of 8 mm. Below about 8 mm pack thickness
+  (`lid_skirt_h - flip_h`) the flip-top drops under the cutout, before at
+  about 3 mm. The check "nearly empty pack: flip-top still inside the
+  cutout" holds down to that thickness.
+- New acceptance target (lid top 5 mm above the rim) and the new guide
+  constraint `lid_t + lid_skirt_h - lid_proud >= 5` agreed by Atomi.
 
 ## Function
 
