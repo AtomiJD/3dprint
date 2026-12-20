@@ -28,6 +28,15 @@ for by Atomi on 2026-12-19:
   cutout, three layers, straight walls) and confirmed by Atomi on 2026-12-19:
   it fits. The test body is removed from the design again.
 
+Changes asked for by Atomi on 2026-12-20:
+
+- Box 5 mm lower: new parameter `lid_proud` = 5 mm, box height
+  45.44 -> 40.44 mm. The lid still rests on the pack, so on a full pack its
+  top now stands 5 mm above the box rim instead of flush.
+- Lid 5 mm higher: `lid_skirt_h` 8 -> 13 mm, lid 10 -> 15 mm. On a full pack
+  10 mm of the lid stay inside the box walls, as before.
+- Everything else is unchanged.
+
 ## Function
 
 A two-part box (box + lid) with rounded corners that hides a soft pack of
@@ -40,8 +49,8 @@ Chosen by Atomi on 2026-12-19:
 - **Floating lid.** The lid is an inset plate with a short guide skirt. It
   sits inside the box walls and rests on the pack, not on the box rim. As the
   pack gets thinner the lid sinks with it, so the flip-top stays in the
-  cutout down to the last wipe. With a full pack the lid top is flush with
-  the box rim.
+  cutout down to the last wipe. With a full pack the lid top stands
+  `lid_proud` (5 mm) above the box rim.
 - **Non-slip feet.** Four pockets in the underside for stick-on silicone
   bumpers.
 - **Grip recesses.** One scallop in the box rim on each short side. Two
@@ -96,7 +105,7 @@ lid; the box must not slide or lift with it (feet).
     plate prints as a ragged overhang. The box rim on top gets a real fillet.
 - Supports: none
 - Plate: Textured PEI
-- Size check: box 139 x 114 x 45.4 mm, both parts side by side fit the
+- Size check: box 139 x 114 x 40.4 mm, lid 134 x 109 x 15 mm, both parts side by side fit the
   330 x 320 mm plate in one run.
 
 ## Parameters
@@ -117,7 +126,8 @@ lid; the box must not slide or lift with it (feet).
 | `wall_t` | 2.0 | 1.2..4 | wall thickness of the box |
 | `floor_t` | 2.0 | 1.6..4 | floor of the box, must stay at least 1 mm under the foot pockets |
 | `lid_t` | 2.0 | 1.2..4 | thickness of the lid plate, must stay below `flip_h` |
-| `lid_skirt_h` | 8 | 4..15 | height of the guide skirt under the lid plate |
+| `lid_skirt_h` | 13 | 4..15 | height of the guide skirt under the lid plate |
+| `lid_proud` | 5 | 0..10 | height of the lid top above the box rim on a full pack; 0 is flush |
 | `lid_skirt_t` | 1.6 | 1.2..3 | wall thickness of the guide skirt |
 | `lid_clear` | 0.5 | 0.2..1.0 | gap between box wall and lid per side |
 | `corner_r` | 15 | 5..30 | outer radius of the vertical corners of the box |
@@ -129,8 +139,8 @@ lid; the box must not slide or lift with it (feet).
 | `foot_depth` | 0.4 | 0.2..0.8 | depth of the foot pockets, less than the 1 mm bumper height |
 | `foot_inset` | 20 | 12..40 | pocket centre distance from the outer walls |
 | `lid_gap` | 15 | 5..50 | distance between box and lid on the plate |
-Derived: inner box height = `pack_h + lid_t`, so the lid is flush with the rim
-on a full pack.
+Derived: inner box height = `pack_h + lid_t - lid_proud`, so the lid top
+stands `lid_proud` above the rim on a full pack.
 
 Constraints between parameters (the model rebuilds without an error when they
 are broken, so they are checked by hand):
@@ -143,6 +153,8 @@ are broken, so they are checked by hand):
   top, 20.0 mm right, 26.3 mm bottom.
 - `corner_r > wall_t + lid_clear + lid_skirt_t`.
 - `lid_t < flip_h` and `edge_chamfer <= lid_t / 2`.
+- `lid_t + lid_skirt_h - lid_proud >= 5`, so the lid stays guided by the box
+  walls on a full pack. Now: 10 mm.
 
 ## Assumptions
 
@@ -153,7 +165,7 @@ are broken, so they are checked by hand):
   as a parameter.
 - The pack is soft; `pack_clear` and `cut_clear` are generous on purpose,
   because flip-top position varies from pack to pack.
-- The lid's own weight (about 26 g) is enough to follow the pack down and
+- The lid's own weight (about 30 g) is enough to follow the pack down and
   does not squeeze liquid out of it.
 - The seal fins at both pack ends fold flat against the pack.
 
@@ -162,7 +174,7 @@ are broken, so they are checked by hand):
 | Check | Target | Tolerance |
 |---|---|---|
 | Full pack drops into the box without force | yes | - |
-| Lid on a full pack is flush with the box rim | 0 mm | +-2 mm |
+| Lid top on a full pack stands above the box rim | 5 mm | +-2 mm |
 | Lid drops over the flip-top without force | yes | - |
 | Flip-top sits in the cutout, widest gap on any side | at most 2 mm | - |
 | The pack's own flap opens fully with the lid on | yes | - |
