@@ -31,3 +31,4 @@ tmp/
 # private: geodata and the house map (ticket 1667) stay out of git
 data/
 parts/house-map/
+parts/gift-tags/
